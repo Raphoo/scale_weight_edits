@@ -54,8 +54,10 @@ echo "[relay] started $(date)"
 echo "[relay] repo=$REPO branch=$BRANCH watching=$CMD initial_hash=$last_hash"
 
 while true; do
-  pull_out=$(git pull -q --rebase --autostash 2>&1)
-  if [[ -n "$pull_out" ]]; then
+  if ! pull_out=$(git pull --rebase --autostash 2>&1); then
+    echo "[relay] !! PULL FAILED -- this loop is not seeing new commands:"
+    echo "$pull_out" | sed 's/^/[relay]    /' | head -8
+  elif [[ -n "$pull_out" ]]; then
     echo "$pull_out" | grep -v "^Already up to date" || true
   fi
   if git ls-files -u | grep -q .; then
@@ -77,14 +79,26 @@ while true; do
       [[ -e "$p" ]] && git add -f "$p" >/dev/null 2>&1
     done
     if git commit -qm "relay: output of commands $h" 2>/dev/null; then
-      git push -q 2>&1 | tail -1 || true
-      echo "[relay] pushed"
+      if push_out=$(git push 2>&1); then
+        echo "[relay] pushed"
+      else
+        echo "[relay] !! PUSH FAILED -- results are stranded on the cluster."
+        echo "$push_out" | sed 's/^/[relay]    /' | head -8
+        echo "[relay]    Almost always a missing credential. Fix with:"
+        echo "[relay]      git remote set-url origin \\"
+        echo "[relay]        https://x-access-token:<TOKEN>@github.com/Raphoo/scale_weight_edits.git"
+        echo "[relay]    then:  git push"
+      fi
     else
       echo "[relay] nothing to commit"
     fi
   fi
 
-  echo "----- [relay] $(date +%H:%M:%S) squeue -----"
+  # Heartbeat: shows the loop is alive, which revision of the command file it
+  # is looking at, and whether that matches what the laptop pushed. A hash
+  # that never changes after a push means the pull is not arriving.
+  echo "----- [relay] $(date +%H:%M:%S) watching=$CMD hash=$h local=$(git rev-parse --short HEAD) -----"
+  echo "----- [relay] squeue -----"
   squeue -u "$USER" -o "%.12i %.9P %.14j %.2t %.10M %.6D %R" 2>/dev/null | head -25
   latest=$(ls -t results/logs/*.out 2>/dev/null | head -1)
   if [[ -n "${latest:-}" ]]; then
