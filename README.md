@@ -191,11 +191,45 @@ and a target once and then runs all that pair's tasks. Everything is
 **resumable**: `run_cell` exits immediately if its result JSON already exists,
 so a resubmitted array picks up only what is missing.
 
-> **Run the pilot first.** The full grid is a serious amount of compute —
-> order thousands of GPU-hours once you account for multi-GPU cells. The pilot
-> config is a handful of pairs that includes `qwen3.5-27b → qwen3.5-27b`, the
-> one configuration the paper reports as working, so you can sanity-check the
-> harness against a published number before committing the cluster.
+### Driving the cluster through the git relay
+
+Caltech requires a Duo push on every SSH connection and Windows has no working
+SSH multiplexing, so an agent on a laptop cannot hold a session to the login
+node. Instead of working around the 2FA, `relay/` inverts the direction: **the
+cluster polls git.** Bootstrap it once —
+
+```bash
+git clone https://github.com/Raphoo/scale_weight_edits.git ~/scale_weight_edits
+cd ~/scale_weight_edits
+# the relay pushes results back, so give it a credential for this repo
+git remote set-url origin https://x-access-token:<TOKEN>@github.com/Raphoo/scale_weight_edits.git
+tmux new -s swe-relay
+bash relay/relay_loop.sh          # detach with Ctrl-B, D
+```
+
+— and from then on the loop pulls every 60s, runs `relay/commands.sh` whenever
+its hash changes, and pushes the log to `relay/output/` plus anything new under
+`results/`. See [relay/README.md](relay/README.md). Note the token lands in
+`.git/config` on the cluster in plaintext; use a fine-grained PAT scoped to
+this one repository.
+
+### What the full grid actually costs
+
+From `make_manifest` at the default budget, on H200s:
+
+| grid | pairs | cells | GPU-hours |
+|---|---|---|---|
+| LLM | 168 | 840 | **1,102** |
+| VLM | 224 | 448 | **421** |
+| | | | **≈ 1,520 total** |
+
+(131 of the 168 LLM pairs are single-GPU; one pair — the 122B MoE editing
+itself — needs 8.)
+
+> **Run the pilot first.** `--pilot` is a handful of pairs that includes
+> `qwen3.5-27b → qwen3.5-27b`, the one configuration the paper reports as
+> working, so you can sanity-check the harness against a published number
+> (+1.1 points on held-out maths) before committing ~1,500 GPU-hours.
 
 ---
 

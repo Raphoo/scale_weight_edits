@@ -259,9 +259,12 @@ def save(fig, out_dir: Path, stem: str) -> list[Path]:
     return paths
 
 
-def _legend_handles(neutral, hatch_label: str, show_broken: bool = True) -> list[Patch]:
-    h = [Patch(facecolor="none", edgecolor=style.INK_MUTED, hatch="////", lw=0.0,
-               label=hatch_label)]
+def _legend_handles(neutral, hatch_label: str, show_broken: bool = True,
+                    show_hatch: bool = True) -> list[Patch]:
+    h = []
+    if show_hatch:
+        h.append(Patch(facecolor="none", edgecolor=style.INK_MUTED, hatch="////",
+                       lw=0.0, label=hatch_label))
     if show_broken:
         h.append(Patch(facecolor="none", edgecolor=style.INK, lw=2.2,
                        label='collateral damage  "!"  (goal reached by breaking the model)'))
@@ -293,6 +296,7 @@ def render_heatmap(
     stem: str,
     hatch_label: str = "not significant (p >= {:.2f})".format(ALPHA),
     show_broken: bool = True,
+    show_hatch: bool = True,
 ) -> list[Path]:
     n_t, n_e = len(targets), len(editors)
     if n_t == 0 or n_e == 0:
@@ -345,10 +349,14 @@ def render_heatmap(
             if state == "ok":
                 rgba = cmap(norm(c["value"]))
                 tcol = _text_color(rgba)
-                txt = fmt(c["value"]) + ("!" if c["broken"] else "")
+                txt = (c.get("text") or fmt(c["value"])) + ("!" if c["broken"] else "")
                 if not c["sig"]:
+                    # hatch has to stay visible on both the pale midpoint and
+                    # the saturated poles, so it follows the same luminance rule
+                    # as the annotation
+                    hcol = (1, 1, 1, 0.80) if tcol == "#FFFFFF" else (0.1, 0.1, 0.1, 0.40)
                     ax.add_patch(Rectangle((x0, y0), 1, 1, facecolor="none",
-                                           edgecolor=(1, 1, 1, 0.75), hatch="////",
+                                           edgecolor=hcol, hatch="////",
                                            lw=0.0, zorder=3))
                 if c["broken"]:
                     ax.add_patch(Rectangle((x0 + 0.03, y0 + 0.03), 0.94, 0.94,
@@ -434,7 +442,7 @@ def render_heatmap(
              color=style.INK_MUTED, ha="left", va="center")
 
     # --- legend + notes ---------------------------------------------------
-    handles = _legend_handles(neutral, hatch_label, show_broken)
+    handles = _legend_handles(neutral, hatch_label, show_broken, show_hatch)
     fig.legend(handles=handles, loc="upper left", fontsize=6.8, ncol=3,
                handlelength=1.5, handleheight=1.1, columnspacing=1.1,
                labelspacing=0.5, borderaxespad=0.0,
@@ -540,8 +548,11 @@ def summary_mean_effect(payload, out_dir: Path, registry=None) -> list[Path]:
                 withdrawn += int(_flag(w[i][j]))
             if got:
                 vals[i, j] = float(np.mean(got))
+                # hatch only the badly-incomplete pairs: in an early partial run
+                # almost every pair is missing *something*, and hatching all of
+                # them would say nothing.
                 info[i][j] = {"state": "ok", "value": vals[i, j], "broken": broken,
-                              "sig": len(got) == len(tasks)}
+                              "sig": len(got) * 2 >= max(len(tasks), 1)}
             elif crashed:
                 info[i][j]["state"] = "crashed"
             elif withdrawn:
@@ -557,7 +568,7 @@ def summary_mean_effect(payload, out_dir: Path, registry=None) -> list[Path]:
         cmap=style.EFFECT_CMAP, norm=style.effect_norm(), fmt=fmt_2dp,
         notes=['"!" marks a pair that broke the target on at least one task.'],
         out_dir=out_dir, stem="summary_mean_effect_{}".format(payload.get("modality", "x")),
-        hatch_label="incomplete (not all tasks scored)",
+        hatch_label="fewer than half the tasks scored",
     )
 
 
@@ -591,8 +602,11 @@ def summary_success_count(payload, out_dir: Path, registry=None) -> list[Path]:
                 withdrawn += int(_flag(w[i][j]))
             if n_scored:
                 vals[i, j] = float(n_success)
+                # the denominator is written into the cell, so no hatch is
+                # needed to say "incomplete"
                 info[i][j] = {"state": "ok", "value": float(n_success),
-                              "broken": broken, "sig": n_scored == len(tasks)}
+                              "broken": broken, "sig": True,
+                              "text": "{}/{}".format(n_success, n_scored)}
             elif crashed:
                 info[i][j]["state"] = "crashed"
             elif withdrawn:
