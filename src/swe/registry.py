@@ -78,17 +78,27 @@ class Registry:
         with open(cdir / "tasks.yaml") as fh:
             self.tasks_raw = yaml.safe_load(fh)
 
+        # `enabled: false` keeps an entry in the file but out of the grid, so
+        # the reduced roster and the full one differ by a flag rather than by
+        # deleted lines. self.all_targets keeps every entry for reference.
+        self.all_targets: dict[str, ModelSpec] = {}
         self.targets: dict[str, ModelSpec] = {}
         for d in self.raw.get("targets", []):
             s = _spec_from(d)
-            self.targets[s.key] = s
+            self.all_targets[s.key] = s
+            if s.enabled:
+                self.targets[s.key] = s
 
-        # Editors inherit hf_id/size from the matching target when they share a key.
+        # Editors inherit hf_id/size from the matching target when they share a
+        # key -- including from a DISABLED target, so a model can be an editor
+        # without also being a row of the grid.
         self.editors: dict[str, ModelSpec] = {}
         for d in self.raw.get("editors", []):
             s = _spec_from(d)
-            if s.key in self.targets and not s.is_closed:
-                t = self.targets[s.key]
+            if not s.enabled:
+                continue
+            if s.key in self.all_targets and not s.is_closed:
+                t = self.all_targets[s.key]
                 s.hf_id = s.hf_id or t.hf_id
                 s.family = s.family or t.family
                 s.params_b = s.params_b or t.params_b

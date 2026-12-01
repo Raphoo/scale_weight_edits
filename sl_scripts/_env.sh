@@ -7,10 +7,12 @@
 # environment (export it before sbatch, or pass --export=VAR=...), this file
 # leaves it alone.
 #
-# Values marked GUESS are site conventions that were not verified on the
-# cluster. Override them with the matching env var if they are wrong:
-#   SWE_GROUP_DIR  /resnick/groups/<group>/<user>  -- group name is a GUESS
-#   SWE_PYENV      conda env name or /path/to/venv -- unset by default
+# Python follows the convention in the user's MoE_interp_clean repo: uv, with
+# the environment at $SWE_ROOT/.venv and invoked as $UV_PROJECT_ENVIRONMENT/
+# bin/python. Not conda. Override UV_PROJECT_ENVIRONMENT to point elsewhere.
+#
+# Confirmed on the cluster 2026-12-01: jobs do NOT need --account, and
+# SWE_GROUP_DIR below is correct.
 #
 # /resnick is NOT backed up. Treat SWE_RESULTS as reproducible scratch.
 
@@ -22,7 +24,7 @@ _SWE_ENV_DIR="$(cd "$(dirname "$_SWE_ENV_SELF")" && pwd)"
 export SWE_ROOT="${SWE_ROOT:-$(cd "$_SWE_ENV_DIR/.." && pwd)}"
 
 # ---------------------------------------------------------------------------
-# group scratch. GUESS: perona/rkang. Override with SWE_GROUP_DIR.
+# group scratch. Confirmed correct by the user on 2026-12-01.
 # ---------------------------------------------------------------------------
 export SWE_GROUP_DIR="${SWE_GROUP_DIR:-/resnick/groups/perona/rkang}"
 
@@ -32,25 +34,32 @@ export SWE_GROUP_DIR="${SWE_GROUP_DIR:-/resnick/groups/perona/rkang}"
 export PYTHONPATH="$SWE_ROOT/src${PYTHONPATH:+:$PYTHONPATH}"
 export PYTHONUNBUFFERED="${PYTHONUNBUFFERED:-1}"
 
-# Activate a conda env or a venv if the caller asked for one.
-#   SWE_PYENV=swe            -> conda activate swe
-#   SWE_PYENV=/path/to/venv  -> source /path/to/venv/bin/activate
+# uv, matching MoE_interp_clean's convention: a project-local venv addressed
+# by its interpreter path rather than by activation, so nothing depends on
+# shell state inside a batch job.
+#
+#   UV_PROJECT_ENVIRONMENT=$SWE_ROOT/.venv          (default)
+#   $UV_PROJECT_ENVIRONMENT/bin/python  ->  $SWE_PYTHON
+#
+# Build it once on a login node:
+#   cd ~/scale_weight_edits && uv sync
+#   uv pip install --python .venv/bin/python --torch-backend cu128 torch torchvision
+export UV_PROJECT_ENVIRONMENT="${UV_PROJECT_ENVIRONMENT:-$SWE_ROOT/.venv}"
+unset VIRTUAL_ENV            # uv warns if a different venv is already active
+export PYTORCH_CUDA_ALLOC_CONF="${PYTORCH_CUDA_ALLOC_CONF:-max_split_size_mb:64}"
+
+# SWE_PYENV stays supported for a non-uv environment: a venv path or, failing
+# that, a conda env name.
 if [[ -n "${SWE_PYENV:-}" ]]; then
-  if [[ -d "$SWE_PYENV" && -r "$SWE_PYENV/bin/activate" ]]; then
+  if [[ -r "$SWE_PYENV/bin/activate" ]]; then
     # shellcheck disable=SC1091
     source "$SWE_PYENV/bin/activate"
   else
     if [[ -n "${CONDA_EXE:-}" ]]; then
       # shellcheck disable=SC1091
       source "$(dirname "$(dirname "$CONDA_EXE")")/etc/profile.d/conda.sh"
-    elif [[ -r "$HOME/anaconda3/etc/profile.d/conda.sh" ]]; then
-      # shellcheck disable=SC1091
-      source "$HOME/anaconda3/etc/profile.d/conda.sh"
-    elif [[ -r "$HOME/miniconda3/etc/profile.d/conda.sh" ]]; then
-      # shellcheck disable=SC1091
-      source "$HOME/miniconda3/etc/profile.d/conda.sh"
     fi
-    conda activate "$SWE_PYENV"
+    conda activate "$SWE_PYENV" 2>/dev/null || true
   fi
 fi
 
@@ -74,7 +83,19 @@ mkdir -p "$SWE_RESULTS"/{cells,logs,servers,sbatch} "$SWE_DATA" 2>/dev/null || t
 # ---------------------------------------------------------------------------
 # HuggingFace cache + auth (same conventions as MoE_interp_clean/_hf_auth.sh)
 # ---------------------------------------------------------------------------
-export HF_HOME="${HF_HOME:-$SWE_GROUP_DIR/hf_cache}"
+#
+# Reuse an existing cache if one is already populated. MoE_interp_clean points
+# HF_HOME at /resnick/groups/perona/raphi/hf_cache, and this roster pulls on
+# the order of a terabyte of checkpoints -- downloading them a second time
+# into a sibling directory would be an expensive accident. First existing
+# candidate wins; override HF_HOME to force one.
+if [[ -z "${HF_HOME:-}" ]]; then
+  for _c in "$SWE_GROUP_DIR/hf_cache" /resnick/groups/perona/raphi/hf_cache; do
+    if [[ -d "$_c" ]]; then HF_HOME="$_c"; break; fi
+  done
+  HF_HOME="${HF_HOME:-$SWE_GROUP_DIR/hf_cache}"
+fi
+export HF_HOME
 export TRANSFORMERS_CACHE="${TRANSFORMERS_CACHE:-$HF_HOME}"
 export TORCH_HOME="${TORCH_HOME:-$SWE_GROUP_DIR/torch_cache}"
 export HF_HUB_ENABLE_HF_TRANSFER="${HF_HUB_ENABLE_HF_TRANSFER:-0}"
@@ -102,8 +123,19 @@ export OMP_NUM_THREADS="${OMP_NUM_THREADS:-${SLURM_CPUS_PER_TASK:-8}}"
 
 # ---------------------------------------------------------------------------
 # convenience: python that definitely sees src/swe
+#
+# Prefer the uv project environment's interpreter. Addressing it by path
+# rather than activating it means a batch job does not depend on anything in
+# the shell, which is how MoE_interp_clean does it.
 # ---------------------------------------------------------------------------
-export SWE_PYTHON="${SWE_PYTHON:-python}"
+if [[ -z "${SWE_PYTHON:-}" ]]; then
+  if [[ -x "$UV_PROJECT_ENVIRONMENT/bin/python" ]]; then
+    SWE_PYTHON="$UV_PROJECT_ENVIRONMENT/bin/python"
+  else
+    SWE_PYTHON="python"
+  fi
+fi
+export SWE_PYTHON
 
 swe_env_report() {
   echo "[env] host=$(hostname -s 2>/dev/null || hostname) job=${SLURM_JOB_ID:-none} task=${SLURM_ARRAY_TASK_ID:-none}"

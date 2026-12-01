@@ -243,6 +243,7 @@ def _run(args, reg, ed_spec, tg_spec, task, budget, n_eval, vision_prefixes, ddi
         verdict["success"] = False
 
     return {
+        "scope": host.scope_report,
         "session": sess.to_dict(),
         "pre": {k: v for k, v in pre.items() if k != "per_item"},
         "post": {k: v for k, v in post.items() if k != "per_item"},

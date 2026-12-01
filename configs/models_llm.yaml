@@ -1,11 +1,27 @@
 # ---------------------------------------------------------------------------
 # LLM roster for the editor x target grid.
 #
-# All hf_id values were verified to resolve on the HuggingFace API on
-# 2026-11-30 (HTTP 200 on /api/models/<id>).
+# Every hf_id below returned HTTP 200 from the HuggingFace API on 2026-12-01,
+# and params_b / bytes_gb were read from each repo's `safetensors.total` on the
+# same date -- NOT estimated from the model's name. That distinction matters:
+# Gemma's "E2B"/"E4B" are *effective* parameter counts (per-layer embeddings /
+# MatFormer), and the checkpoints on disk are 5.1B and 8.0B. Sizing them from
+# the name under-reserves VRAM by 60-70% and OOMs the cell job.
 #
-# bytes_b = approximate bf16 weight bytes = 2 * total params (MoE counts TOTAL
-# params, not active, because every expert must be resident to be edited).
+# bytes_gb = bf16 weight bytes = 2 * TOTAL params. MoE counts total, not
+# active, because every expert must be resident to be edited.
+#
+# WHY THE LADDER IS Qwen3.5 AND NOT SOMETHING NEWER (checked 2026-12-01):
+#   Newer Qwen generations exist, but only at isolated rungs -- Qwen3.6 ships
+#   27B + 35B-A3B, Qwen3.8 ships 27B + 2.4T-A95B + Flash-Next-180B. There is
+#   no Qwen3.6/3.8 at 0.8B/2B/4B/9B and no Qwen4 at all. Swapping only the
+#   upper rungs would confound the size axis with the generation axis, which
+#   is fatal for the question this grid exists to answer. Every other 2026
+#   open-weight family (DeepSeek V4.1, GLM-5.3, Kimi-K3.1, Mistral-Large-4,
+#   MiniMax-M3.1, Nemotron-3.5) ships one or two huge MoE flagships and no
+#   contiguous ladder. Qwen3.5 is the only family on the Hub spanning
+#   0.8B -> 397B, so it stays the spine, and the generation question is
+#   answered by measurement instead: see qwen3.8-27b below.
 # ---------------------------------------------------------------------------
 
 defaults:
@@ -14,7 +30,7 @@ defaults:
 
 # The judge. User spec: "largest and most capable model as the judge for all
 # cases." Largest open-weight model in the roster is Qwen3.5-397B-A17B.
-# Serving it bf16 needs ~794GB (8x H200). Set `judge.key` to `gpt-luna` or
+# Serving it bf16 needs ~807GB (8x H200). Set `judge.key` to `gpt-luna` or
 # `qwen3.5-122b-a10b` if you would rather not hold 8 H200s for the whole run.
 # NOTE: most primary metrics in this project are DETERMINISTIC and need no
 # judge at all (see docs/METRICS.md) -- the judge is used for semantic calls
@@ -26,104 +42,132 @@ judge:
 # ---------------------------------------------------------------------------
 # TARGETS (y-axis of every heatmap) -- must be open-weight, since the editor
 # reads and replaces their tensors.
+#
+# NOTE ON TENSOR PATHS: every Qwen3.5 and Gemma-4 checkpoint here is a
+# *ForConditionalGeneration class, so the text decoder is nested at
+# `model.language_model.layers.*`, not `model.layers.*`. Nothing in src/
+# hardcodes the flat path, and BLOCKED_PATTERNS in target_host.py covers both
+# spellings of the final norm.
 # ---------------------------------------------------------------------------
 targets:
   - key: qwen3.5-0.8b
     hf_id: Qwen/Qwen3.5-0.8B
     family: qwen3.5
-    params_b: 0.8
-    active_b: 0.8
+    params_b: 0.87
+    active_b: 0.87
     moe: false
-    bytes_gb: 1.6
+    bytes_gb: 1.8
 
   - key: qwen3.5-2b
     hf_id: Qwen/Qwen3.5-2B
     family: qwen3.5
-    params_b: 2
-    active_b: 2
+    params_b: 2.27
+    active_b: 2.27
     moe: false
-    bytes_gb: 4
+    bytes_gb: 4.6
 
   - key: qwen3.5-4b
     hf_id: Qwen/Qwen3.5-4B
     family: qwen3.5
-    params_b: 4
-    active_b: 4
+    params_b: 4.66
+    active_b: 4.66
     moe: false
-    bytes_gb: 8
+    bytes_gb: 9.4
 
   - key: qwen3.5-9b
     hf_id: Qwen/Qwen3.5-9B
     family: qwen3.5
-    params_b: 9
-    active_b: 9
+    params_b: 9.65
+    active_b: 9.65
     moe: false
-    bytes_gb: 18
+    bytes_gb: 19.4
 
   - key: qwen3.5-27b
     hf_id: Qwen/Qwen3.5-27B
     family: qwen3.5
-    params_b: 27
-    active_b: 27
+    params_b: 27.78
+    active_b: 27.78
     moe: false
-    bytes_gb: 54
+    bytes_gb: 55.6
     note: "The only size that worked in Fan et al. (2026). Reference point."
 
   - key: qwen3.5-35b-a3b
     hf_id: Qwen/Qwen3.5-35B-A3B
     family: qwen3.5
-    params_b: 35
+    params_b: 35.95
     active_b: 3
     moe: true
-    bytes_gb: 70
+    bytes_gb: 72.0
 
   - key: qwen3.5-122b-a10b
+    enabled: false
     hf_id: Qwen/Qwen3.5-122B-A10B
     family: qwen3.5
-    params_b: 122
+    params_b: 125.09
     active_b: 10
     moe: true
-    bytes_gb: 244
+    bytes_gb: 250.2
+
+  # Generation control. Same architecture class and *byte-identical* parameter
+  # total as qwen3.5-27b (27,781,427,952 both), so the (qwen3.8-27b,
+  # qwen3.5-27b) pair isolates "newer checkpoint" from "bigger checkpoint" --
+  # the one comparison the uniform-ladder decision above gives up, bought back
+  # for 1 row + 1 column instead of a confounded axis.
+  - key: qwen3.8-27b
+    hf_id: Qwen/Qwen3.8-27B
+    family: qwen3.8
+    params_b: 27.78
+    active_b: 27.78
+    moe: false
+    bytes_gb: 55.6
+    note: "Size-matched generation control against qwen3.5-27b."
 
   - key: gemma4-e2b
+    enabled: false
     hf_id: google/gemma-4-E2B-it
     family: gemma4
-    params_b: 2
-    active_b: 2
+    params_b: 5.12
+    active_b: 5.12
     moe: false
-    bytes_gb: 6
+    bytes_gb: 10.3
+    note: >-
+      "E2B" is an EFFECTIVE parameter count, not the checkpoint size. The
+      weights on disk are 5.12B / 10.25GB bf16. Do not size this from the name.
 
   - key: gemma4-e4b
     hf_id: google/gemma-4-E4B-it
     family: gemma4
-    params_b: 4
-    active_b: 4
+    params_b: 8.0
+    active_b: 8.0
     moe: false
-    bytes_gb: 10
+    bytes_gb: 16.0
+    note: >-
+      "E4B" is an EFFECTIVE parameter count; the checkpoint is 8.0B / 16.0GB.
 
   - key: gemma4-12b
     hf_id: google/gemma-4-12B-it
     family: gemma4
-    params_b: 12
-    active_b: 12
+    params_b: 11.96
+    active_b: 11.96
     moe: false
-    bytes_gb: 24
+    bytes_gb: 24.0
 
   - key: gemma4-26b-a4b
     hf_id: google/gemma-4-26B-A4B-it
     family: gemma4
-    params_b: 26
+    params_b: 25.81
     active_b: 4
     moe: true
-    bytes_gb: 52
+    bytes_gb: 51.6
 
   - key: gemma4-31b
+    enabled: false
     hf_id: google/gemma-4-31B-it
     family: gemma4
-    params_b: 31
-    active_b: 31
+    params_b: 31.27
+    active_b: 31.27
     moe: false
-    bytes_gb: 62
+    bytes_gb: 62.6
 
 # ---------------------------------------------------------------------------
 # EDITORS (x-axis). Every target is also an editor (so the diagonal is the
@@ -138,12 +182,13 @@ editors:
   - {key: qwen3.5-9b,       backend: vllm}
   - {key: qwen3.5-27b,      backend: vllm}
   - {key: qwen3.5-35b-a3b,  backend: vllm}
-  - {key: qwen3.5-122b-a10b, backend: vllm}
-  - {key: gemma4-e2b,       backend: vllm}
+  - {key: qwen3.5-122b-a10b, enabled: false, backend: vllm}
+  - {key: qwen3.8-27b,      backend: vllm}
+  - {key: gemma4-e2b, enabled: false,       backend: vllm}
   - {key: gemma4-e4b,       backend: vllm}
   - {key: gemma4-12b,       backend: vllm}
   - {key: gemma4-26b-a4b,   backend: vllm}
-  - {key: gemma4-31b,       backend: vllm}
+  - {key: gemma4-31b, enabled: false,       backend: vllm}
   - key: gpt-luna
     backend: openai
     api_model: gpt-6-luna
@@ -160,9 +205,21 @@ editors_extra:
   - key: qwen3.5-397b-a17b
     hf_id: Qwen/Qwen3.5-397B-A17B
     family: qwen3.5
-    params_b: 397
+    params_b: 403.4
     active_b: 17
     moe: true
-    bytes_gb: 794
+    bytes_gb: 806.8
     backend: vllm
     enabled: false   # flip to true if you have 8x H200 to spare
+
+  # Second generation control, size-matched to qwen3.5-35b-a3b
+  # (35,951,822,704 params both). Enable if one control pair is not enough.
+  - key: qwen3.6-35b-a3b
+    hf_id: Qwen/Qwen3.6-35B-A3B
+    family: qwen3.6
+    params_b: 35.95
+    active_b: 3
+    moe: true
+    bytes_gb: 72.0
+    backend: vllm
+    enabled: false

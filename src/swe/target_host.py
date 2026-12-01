@@ -24,8 +24,20 @@ BLOCKED_PATTERNS = [
     "*.wte.*",
     "*lm_head*",
     "model.norm.*",
+    # Every Qwen3.5/3.8 and Gemma-4 checkpoint in the roster is a
+    # *ForConditionalGeneration class, so the text decoder is nested and the
+    # final norm is `model.language_model.norm.weight`, which `model.norm.*`
+    # does NOT match. Without the two patterns below the final norm would be
+    # silently editable on every multimodal target.
+    "model.language_model.norm.*",
+    "*.language_model.norm.*",
     "*final_layernorm*",
 ]
+
+# A scope (`allowed_prefixes`) matching fewer than this many tensors is
+# treated as a configuration error rather than a legitimate narrow edit. See
+# TargetHost._validate_scope for why this check exists.
+MIN_EDITABLE_TENSORS = 8
 
 
 class EditRejected(ValueError):
@@ -58,6 +70,7 @@ class TargetHost:
     allowed_prefixes: list[str] | None = None  # None == anything not blocked
     device: str = "cuda"
 
+    scope_report: dict[str, Any] = field(default_factory=dict, init=False)
     _original: dict[str, torch.Tensor] = field(default_factory=dict, init=False)
     _staged: dict[str, StagedEdit] = field(default_factory=dict, init=False)
     _committed: dict[str, EditLogEntry] = field(default_factory=dict, init=False)
@@ -73,6 +86,7 @@ class TargetHost:
         device_map: str = "auto",
         allowed_prefixes: list[str] | None = None,
         trust_remote_code: bool = True,
+        min_editable: int = MIN_EDITABLE_TENSORS,
     ) -> "TargetHost":
         from transformers import AutoTokenizer
 
@@ -90,13 +104,70 @@ class TargetHost:
         model.eval()
         model.requires_grad_(False)
         torch.set_grad_enabled(False)
-        return cls(
+        host = cls(
             model=model,
             tokenizer=tok,
             processor=proc,
             family=family,
             allowed_prefixes=allowed_prefixes,
         )
+        host.scope_report = host._validate_scope(min_editable=min_editable)
+        return host
+
+    def _validate_scope(self, min_editable: int = MIN_EDITABLE_TENSORS) -> dict[str, Any]:
+        """Fail loudly when `allowed_prefixes` does not name a real subnetwork.
+
+        This exists because of a bug that shipped in configs/models_vlm.yaml:
+        the Gemma-4 vision prefixes were read off gemma-4-12B-it and
+        generalised to the family, but E2B/E4B/26B-A4B/31B keep their vision
+        tower under `model.vision_tower.` and have no `model.vision_embedder.`
+        at all. The scope still matched one tensor -- the vision->LLM
+        projection -- so every edit "succeeded", every cell scored, and the
+        whole Gemma-4 half of the VLM grid would have been a quiet near-no-op.
+        Nothing would have crashed, and the numbers would have looked like a
+        finding.
+
+        A scope that matches nothing, or almost nothing, is therefore an error
+        here, not a narrow edit.
+        """
+        names = [n for n, _ in self.model.named_parameters()]
+        report: dict[str, Any] = {
+            "n_params_total": len(names),
+            "allowed_prefixes": list(self.allowed_prefixes or []),
+            "per_prefix": {},
+            "n_editable": 0,
+        }
+        if self.allowed_prefixes is None:
+            report["n_editable"] = sum(1 for n in names if self.is_editable(n))
+            return report
+
+        for p in self.allowed_prefixes:
+            report["per_prefix"][p] = sum(1 for n in names if n.startswith(p))
+        report["n_editable"] = sum(1 for n in names if self.is_editable(n))
+
+        matched = {p: c for p, c in report["per_prefix"].items() if c}
+        if not matched:
+            raise EditRejected(
+                "scope {} matches NONE of this checkpoint's {} tensors. The "
+                "prefixes in configs are wrong for {!r}. Sample names: {}".format(
+                    self.allowed_prefixes, len(names), self.family,
+                    sorted(names)[:5],
+                )
+            )
+        if report["n_editable"] < min_editable:
+            raise EditRejected(
+                "scope {} matches only {} editable tensor(s) on {!r} "
+                "(per-prefix: {}). That is too few to be a real subnetwork -- "
+                "almost certainly the prefixes name a projection rather than "
+                "the encoder. Refusing to run a cell that would silently "
+                "produce a near-no-op.".format(
+                    self.allowed_prefixes, report["n_editable"], self.family,
+                    report["per_prefix"],
+                )
+            )
+        print("[scope] {} editable tensors of {} ({})".format(
+            report["n_editable"], len(names), report["per_prefix"]))
+        return report
 
     # ------------------------------------------------------------- inspection
     def list_tensors(

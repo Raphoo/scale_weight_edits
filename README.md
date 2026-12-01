@@ -79,37 +79,76 @@ rewriting weights, in this formulation, is a *programming* task.
 The diagonal is the self-editing case the paper studied; everything off it is
 new.
 
-### LLM roster (12 targets × 14 editors × 5 tasks = 840 cells)
+### LLM roster (10 targets × 12 editors × 5 tasks = 600 cells)
 
-Targets span 0.8B → 122B and include three MoEs. All Hugging Face IDs were
-verified to resolve on 2026-11-30.
+Targets span 0.9B → 125B and include three MoEs. Every Hugging Face ID was
+verified to resolve and be ungated on **2026-12-01**, and every parameter count
+below was read from the repo's `safetensors.total` on the same date rather
+than inferred from the model's name — which matters, because Gemma's "E2B" and
+"E4B" are *effective* parameter counts and the checkpoints are 5.1B and 8.0B.
 
 | key | HF id | params | MoE |
 |---|---|---|---|
-| `qwen3.5-0.8b` … `qwen3.5-27b` | `Qwen/Qwen3.5-{0.8B,2B,4B,9B,27B}` | 0.8–27B | no |
-| `qwen3.5-35b-a3b` | `Qwen/Qwen3.5-35B-A3B` | 35B (3B active) | yes |
-| `qwen3.5-122b-a10b` | `Qwen/Qwen3.5-122B-A10B` | 122B (10B active) | yes |
-| `gemma4-e2b`, `gemma4-e4b`, `gemma4-12b`, `gemma4-31b` | `google/gemma-4-*-it` | 2–31B | no |
-| `gemma4-26b-a4b` | `google/gemma-4-26B-A4B-it` | 26B (4B active) | yes |
+| `qwen3.5-0.8b` … `qwen3.5-27b` | `Qwen/Qwen3.5-{0.8B,2B,4B,9B,27B}` | 0.87–27.8B | no |
+| `qwen3.5-35b-a3b` | `Qwen/Qwen3.5-35B-A3B` | 36.0B (3B active) | yes |
+| `qwen3.5-122b-a10b` | `Qwen/Qwen3.5-122B-A10B` | 125.1B (10B active) | yes |
+| `qwen3.8-27b` | `Qwen/Qwen3.8-27B` | 27.8B | no |
+| `gemma4-e2b`, `gemma4-e4b`, `gemma4-12b`, `gemma4-31b` | `google/gemma-4-*-it` | 5.1–31.3B | no |
+| `gemma4-26b-a4b` | `google/gemma-4-26B-A4B-it` | 25.8B (4B active) | yes |
 
 Editors = all of the above, plus `gpt-luna` (`gpt-6-luna`) and
-`gemini-3.8-flash`. `Qwen/Qwen3.5-397B-A17B` is configured but disabled; enable
-it in `configs/models_llm.yaml` if you have 8× H200 free.
+`gemini-3.8-flash`. `Qwen/Qwen3.5-397B-A17B` and `Qwen/Qwen3.6-35B-A3B` are
+configured but disabled.
 
-### VLM roster (14 targets × 16 editors × 2 tasks = 448 cells)
+**Why a 2026-02 family is still the right spine.** Newer Qwen generations
+exist, but only at isolated rungs: Qwen3.6 ships 27B + 35B-A3B, Qwen3.8 ships
+27B + Flash-Next-180B + 2.4T-A95B. There is no Qwen3.6/3.8 below 27B and no
+Qwen4. Replacing only the upper rungs would confound the size axis with the
+generation axis, which is fatal for the question this grid exists to answer.
+Every other 2026 open-weight family — DeepSeek V4.1, GLM-5.3, Kimi-K3.1,
+Mistral-Large-4, MiniMax-M3.1, Nemotron-3.5 — ships one or two very large MoE
+flagships and no contiguous ladder. Qwen3.5 is the only family on the Hub
+spanning 0.8B → 397B, so it stays the spine and the generation question gets
+answered by measurement instead: `qwen3.8-27b` has a **byte-identical**
+parameter total to `qwen3.5-27b` (27,781,427,952 both) and the same
+architecture class, so that pair isolates "newer checkpoint" from "bigger
+checkpoint" for the price of one row and one column.
+
+### VLM roster (10 targets × 12 editors × 2 tasks = 240 cells)
 
 Here **only the vision encoder may be edited**. The allowed tensor prefixes
-were read off each repo's actual tensor index, not guessed:
+were read off each repo's actual tensor index on 2026-12-01 — the sharded
+repos' `model.safetensors.index.json`, and for unsharded ones the safetensors
+header via an HTTP Range request:
 
 | family | editable prefixes |
 |---|---|
-| Qwen3.5 | `model.visual.` |
-| Gemma-4 | `model.vision_embedder.`, `model.embed_vision.` |
+| Qwen3.5 / Qwen3.8 | `model.visual.` |
+| Gemma-4 | `model.vision_tower.`, `model.vision_embedder.`, `model.embed_vision.` |
 | InternVL3.5 | `vision_model.`, `mlp1.` |
 
-Qwen3.5 and Gemma-4 are natively multimodal, so the VLM grid reuses those
+> **A bug worth recording.** The Gemma-4 row previously read
+> `model.vision_embedder.` + `model.embed_vision.`, generalised from
+> `gemma-4-12B-it`. It is wrong for the rest of the family: E2B, E4B, 26B-A4B
+> and 31B keep their vision tower under `model.vision_tower.` (355–658
+> tensors) and have **no** `model.vision_embedder.` at all. The old scope
+> still matched one tensor — the vision→LLM projection — so edits would have
+> "succeeded", cells would have scored, and the entire Gemma-4 half of the VLM
+> grid would have been a quiet near-no-op that looked like a finding. The fix
+> is the union above; the *actual* fix is `TargetHost._validate_scope`, which
+> now refuses to run a cell whose scope matches fewer than 8 tensors.
+
+`gemma-4-12B-it` is an **editor only, not a target**: its entire vision path is
+9 tensors (a patch projection, two layernorms, a positional embedding) with no
+ViT encoder stack at all, so "edit the vision encoder" is not a coherent
+instruction for it and it is not a comparable rung beside its siblings.
+
+Qwen3.5/3.8 and Gemma-4 are natively multimodal, so the VLM grid reuses those
 checkpoints; InternVL3_5 (2B–38B, incl. a 30B-A3B MoE) adds a third family with
-a classic separate vision tower.
+a classic separate vision tower. Checked and deliberately not adopted:
+InternVL4 and Qwen3.5-VL do not exist; Qwen3-VL has the best pure-VL ladder on
+the Hub but is a generation older; Llama-4 is manually gated; Molmo2, GLM-4.6V,
+Kimi-VL and Pixtral have no ladder.
 
 ### The seven goals
 
@@ -219,12 +258,21 @@ From `make_manifest` at the default budget, on H200s:
 
 | grid | pairs | cells | GPU-hours |
 |---|---|---|---|
-| LLM | 168 | 840 | **877** |
-| VLM | 224 | 448 | **380** |
-| | | | **≈ 1,257 total** |
+| LLM | 120 | 600 | **474** |
+| VLM | 120 | 240 | **205** |
+| | | | **≈ 679 total** |
 
-154 of the 168 LLM pairs are single-GPU; the 14 that need four are the ones
-editing a 122B MoE target. Every VLM pair is single-GPU.
+**Every pair is single-GPU.** That is the point of the roster trim: there is no
+multi-GPU bucket to wait for, so the grid is 240 independent array tasks that
+each fit on one card, and the whole thing is throughput-limited rather than
+allocation-limited. At `--throttle 16` the arithmetic is roughly 42 hours of
+wall time; at `--throttle 32`, about 21.
+
+Caltech's GPU docs state a 10,000-job submit ceiling and no maximum walltime
+for the `gpu` partition (the FAQ points you at help-hpc for anything past 7
+days). 240 array tasks at a 12-hour per-task limit is nowhere near either
+bound. Partition `gpu` and the typed `--gres=gpu:nvidia_h200:N` form this
+repo emits are what that page requires -- a bare `--gres=gpu:N` is rejected.
 
 A cell job holds only the **target**: an open editor is served by its own
 `launch_editor_server.sh` job and reached over HTTP, so editor and target are
@@ -235,7 +283,7 @@ for the 27B self-edit, which is the paper's own reference cell and would OOM.
 > **Run the pilot first.** `--pilot` is a handful of pairs that includes
 > `qwen3.5-27b → qwen3.5-27b`, the one configuration the paper reports as
 > working, so you can sanity-check the harness against a published number
-> (+1.1 points on held-out maths) before committing ~1,500 GPU-hours.
+> (+1.1 points on held-out maths) before committing the ~679 GPU-hours.
 
 ---
 
