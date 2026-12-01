@@ -153,27 +153,35 @@ def plan_gpus(
     target: ModelSpec,
     gpu_type: str = "h200",
     slack: float = 1.25,
+    co_resident: bool = False,
 ) -> dict[str, Any]:
-    """How many GPUs of `gpu_type` are needed to hold editor + target at once.
+    """GPUs needed for the CELL job, which holds only the target.
 
-    The target must be fully resident and mutable. A closed editor costs
-    nothing locally -- that is the whole reason closed models can appear on
-    the x-axis of these heatmaps.
+    An open-weight editor is served by its own `launch_editor_server.sh` job
+    and reached over HTTP, so it does not consume memory in the cell job; a
+    closed editor consumes none anywhere. Sizing the cell for editor+target
+    together (``co_resident=True``) over-reserves badly and, for the 27B
+    self-edit, asks for 135GB of a 136GB H200 -- which is the paper's own
+    reference configuration and would OOM.
+
+    ``editor_gpus`` is reported separately so the server job can be sized.
     """
     if gpu_type not in GPU_MEM_GB:
         raise ValueError(f"unknown gpu_type {gpu_type!r}; known: {sorted(GPU_MEM_GB)}")
     per = GPU_MEM_GB[gpu_type]
     ed_gb = 0.0 if editor.is_closed else float(editor.bytes_gb)
     tg_gb = float(target.bytes_gb)
-    need = (ed_gb + tg_gb) * slack
-    n = max(1, math.ceil(need / per))
+
+    cell_gb = (tg_gb + (ed_gb if co_resident else 0.0)) * slack
+    n = max(1, math.ceil(cell_gb / per))
     return {
         "gpu_type": gpu_type,
         "n_gpus": n,
         "gres": f"{GRES_NAME[gpu_type]}:{n}",
-        "need_gb": round(need, 1),
+        "need_gb": round(cell_gb, 1),
         "editor_gb": ed_gb,
         "target_gb": tg_gb,
+        "co_resident": co_resident,
         "editor_gpus": 0 if editor.is_closed else max(1, math.ceil(ed_gb * slack / per)),
     }
 

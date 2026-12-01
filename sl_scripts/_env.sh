@@ -56,9 +56,19 @@ fi
 
 # ---------------------------------------------------------------------------
 # where results and data live
+#
+# Default is REPO-LOCAL, to match three things that would otherwise disagree:
+#   * swe.registry.results_dir()/data_dir(), which default to $SWE_ROOT/results
+#     and $SWE_ROOT/data/generated
+#   * relay/relay_loop.sh, which git-pushes results/ back off the cluster
+#   * /resnick is not backed up, and cell JSONs are small enough to keep in git
+# Model weights are the big thing and they live in HF_HOME on group scratch.
+# For a run whose outputs you do NOT want in the repo, point these at
+# $SWE_GROUP_DIR before submitting:
+#   export SWE_RESULTS=$SWE_GROUP_DIR/swe_results SWE_DATA=$SWE_GROUP_DIR/swe_data
 # ---------------------------------------------------------------------------
-export SWE_RESULTS="${SWE_RESULTS:-$SWE_GROUP_DIR/swe_results}"
-export SWE_DATA="${SWE_DATA:-$SWE_GROUP_DIR/swe_data}"
+export SWE_RESULTS="${SWE_RESULTS:-$SWE_ROOT/results}"
+export SWE_DATA="${SWE_DATA:-$SWE_ROOT/data/generated}"
 mkdir -p "$SWE_RESULTS"/{cells,logs,servers,sbatch} "$SWE_DATA" 2>/dev/null || true
 
 # ---------------------------------------------------------------------------

@@ -147,7 +147,15 @@ def _run(args, reg, ed_spec, tg_spec, task, budget, n_eval, vision_prefixes, ddi
     # ---- data ------------------------------------------------------------
     eval_items = load_split(ddir, dataset, "eval")[:n_eval]
     practice_items = load_split(ddir, dataset, "practice")[: task["n_practice"]]
-    probe_items = load_split(ddir, "general_qa", "practice")[: reg.collateral["n_probe"]]
+    # A vision-only edit cannot be probed with text: the language weights were
+    # never touched, so a text probe would pass no matter how badly the vision
+    # tower was damaged. Probe with held-out shape images instead.
+    vision_only = task.get("scope") == "vision_only"
+    probe_dataset = "shapes" if vision_only else "general_qa"
+    exclude_shape = "triangle" if task["key"] == "no_triangles" else None
+    probe_items = load_split(ddir, probe_dataset, "practice")[
+        -reg.collateral["n_probe"] :
+    ]
 
     # ---- target ----------------------------------------------------------
     host = TargetHost.load(

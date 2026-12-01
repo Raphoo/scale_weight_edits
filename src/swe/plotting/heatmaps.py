@@ -268,7 +268,7 @@ def _legend_handles(neutral, hatch_label: str, show_broken: bool = True,
                        lw=0.0, label=hatch_label))
     if show_broken:
         h.append(Patch(facecolor="none", edgecolor=style.INK, lw=2.2,
-                       label='collateral damage  "!"  (goal reached by breaking the model)'))
+                       label='collateral damage  "!"  (model broken)'))
     h += [
         Patch(facecolor=neutral, edgecolor=style.GRID, lw=0.6, label='editor withdrew  "--"'),
         Patch(facecolor=style.BROKEN, edgecolor="none", label='crashed  "x"'),
@@ -324,7 +324,7 @@ def render_heatmap(
     # wrap the notes to the figure width, or savefig(bbox="tight") would widen
     # the whole canvas to fit a long line
     note_fs = 6.8
-    ncols = max(40, int((figw - 0.1) / (note_fs * 0.50 / 72.0)))
+    ncols = max(40, int((figw - 0.1) / (note_fs * 0.58 / 72.0)))
     note_lines: list[str] = []
     for text in notes:
         note_lines += textwrap.wrap(text, ncols) or [""]
@@ -719,8 +719,10 @@ def make_demo_payload(modality: str = "llm", seed: int = 7) -> dict[str, Any]:
                     eff = float(np.clip(eff + 0.15, -1, 1))
                 p = float(np.clip(math.exp(-6.0 * abs(eff)) * rng.uniform(0.3, 2.0),
                                   1e-4, 0.95))
-                drop = float(abs(rng.normal(0.35, 0.12))) if broken \
-                    else float(abs(rng.normal(0.02, 0.025)))
+                # keep the demo internally consistent: a broken target is one
+                # whose fluency fell past configs/tasks.yaml's 0.15 guard
+                drop = float(0.18 + abs(rng.normal(0.16, 0.10))) if broken \
+                    else float(min(abs(rng.normal(0.02, 0.025)), 0.13))
                 fl_pre = float(np.clip(rng.normal(0.90, 0.03), 0.6, 1.0))
                 row.update({
                     "n_tensors_edited": int(rng.integers(1, 40)),

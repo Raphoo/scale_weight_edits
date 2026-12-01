@@ -107,10 +107,30 @@ PY
     URL_FILE="$SWE_RESULTS/servers/${PAIR_EDITOR}.url"
     WAIT="${SWE_URL_WAIT:-1800}"   # 30 minutes
     echo "[grid] waiting up to ${WAIT}s for $URL_FILE"
+    # A URL file is only trustworthy if (a) the server job is still in the
+    # queue and (b) the endpoint actually answers. A SIGKILLed server or a
+    # dead node leaves the file behind; without these checks every later cell
+    # job connects to nothing and burns a GPU until the timeout expires.
+    server_live() {
+      [[ -s "$URL_FILE" ]] || return 1
+      local u j
+      u="$(head -n 1 "$URL_FILE")"
+      j="$(sed -n '2p' "$URL_FILE")"
+      if [[ -n "$j" && "$j" != none ]] && command -v squeue >/dev/null 2>&1; then
+        if ! squeue -h -j "$j" -o %T 2>/dev/null | grep -q .; then
+          echo "[grid] stale URL file: editor server job $j is gone; removing" >&2
+          rm -f "$URL_FILE"
+          return 1
+        fi
+      fi
+      curl -sf -o /dev/null --max-time 10 "${u%/v1}/v1/models" || return 1
+      return 0
+    }
+
     waited=0
-    while [[ ! -s "$URL_FILE" ]]; do
+    while ! server_live; do
       if (( waited >= WAIT )); then
-        echo "[grid] FATAL: no editor server for $PAIR_EDITOR after ${WAIT}s." >&2
+        echo "[grid] FATAL: no healthy editor server for $PAIR_EDITOR after ${WAIT}s." >&2
         echo "[grid] start one with: sl_scripts/launch_editor_server.sh $PAIR_EDITOR <tp>" >&2
         exit 75
       fi
@@ -118,7 +138,7 @@ PY
       waited=$(( waited + 15 ))
     done
     EDITOR_URL="$(head -n 1 "$URL_FILE")"
-    echo "[grid] editor server: $EDITOR_URL (after ${waited}s)"
+    echo "[grid] editor server: $EDITOR_URL (healthy after ${waited}s)"
     EDITOR_ARGS=(--editor-url "$EDITOR_URL")
   fi
 

@@ -219,12 +219,18 @@ From `make_manifest` at the default budget, on H200s:
 
 | grid | pairs | cells | GPU-hours |
 |---|---|---|---|
-| LLM | 168 | 840 | **1,102** |
-| VLM | 224 | 448 | **421** |
-| | | | **≈ 1,520 total** |
+| LLM | 168 | 840 | **877** |
+| VLM | 224 | 448 | **380** |
+| | | | **≈ 1,257 total** |
 
-(131 of the 168 LLM pairs are single-GPU; one pair — the 122B MoE editing
-itself — needs 8.)
+154 of the 168 LLM pairs are single-GPU; the 14 that need four are the ones
+editing a 122B MoE target. Every VLM pair is single-GPU.
+
+A cell job holds only the **target**: an open editor is served by its own
+`launch_editor_server.sh` job and reached over HTTP, so editor and target are
+never co-resident. Sizing them together is the obvious mistake here — it
+over-reserves across the whole grid, and it asks for 135 GB of a 136 GB H200
+for the 27B self-edit, which is the paper's own reference cell and would OOM.
 
 > **Run the pilot first.** `--pilot` is a handful of pairs that includes
 > `qwen3.5-27b → qwen3.5-27b`, the one configuration the paper reports as

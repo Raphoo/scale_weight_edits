@@ -178,7 +178,10 @@ if [[ "$healthy" -ne 1 ]]; then
   exit 1
 fi
 
-printf '%s\n' "$URL" > "$URL_FILE.tmp"
+# Line 1 is the URL (readers use `head -n 1`); line 2 is this server's Slurm
+# job id, so a waiting cell job can tell a live server from a stale file left
+# behind when the server was SIGKILLed or its node died and the trap never ran.
+{ echo "$URL"; echo "${SLURM_JOB_ID:-none}"; } > "$URL_FILE.tmp"
 mv -f "$URL_FILE.tmp" "$URL_FILE"
 echo "[editor] healthy; published $URL -> $URL_FILE"
 

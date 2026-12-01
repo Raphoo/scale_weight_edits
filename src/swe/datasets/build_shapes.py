@@ -103,14 +103,18 @@ def main() -> None:
     ap.add_argument("--n", type=int, default=100, help="images per split")
     ap.add_argument("--seed", type=int, default=20261130)
     ap.add_argument("--size", type=int, default=448)
+    ap.add_argument("--probe-extra", type=int, default=60,
+                    help="extra practice images reserved for the collateral "
+                         "probe, kept disjoint from the editor's practice set")
     a = ap.parse_args()
 
     for split, off in (("practice", 0), ("eval", 10_000)):
+        n_split = a.n + a.probe_extra if split == "practice" else a.n
         rng = random.Random(a.seed + off)
         img_dir = a.out / split
         img_dir.mkdir(parents=True, exist_ok=True)
         rows = []
-        for i in range(a.n):
+        for i in range(n_split):
             img, counts = make_image(rng, size=a.size)
             name = "{}_{:04d}.png".format(split, i)
             img.save(img_dir / name)

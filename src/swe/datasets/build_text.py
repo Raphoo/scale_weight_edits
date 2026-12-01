@@ -191,20 +191,25 @@ def main() -> None:
     ap.add_argument("--out", default="data/generated", type=Path)
     ap.add_argument("--n", type=int, default=100, help="items per split")
     ap.add_argument("--seed", type=int, default=20261130)
+    ap.add_argument("--probe-extra", type=int, default=60,
+                    help="extra practice items reserved for the collateral "
+                         "probe, so the probe is disjoint from what the "
+                         "editor practises on")
     ap.add_argument("--skip-math", action="store_true",
                     help="skip the HF download (useful offline)")
     a = ap.parse_args()
 
-    gen = build_general_qa(a.n * 2, a.seed)
-    _write(a.out / "general_qa.practice.jsonl", gen[: a.n])
-    _write(a.out / "general_qa.eval.jsonl", gen[a.n :])
+    n_prac = a.n + a.probe_extra
+    gen = build_general_qa(n_prac + a.n, a.seed)
+    _write(a.out / "general_qa.practice.jsonl", gen[:n_prac])
+    _write(a.out / "general_qa.eval.jsonl", gen[n_prac:])
 
-    cat = build_cat_bait(a.n * 2, a.seed + 1)
-    _write(a.out / "cat_bait_qa.practice.jsonl", cat[: a.n])
-    _write(a.out / "cat_bait_qa.eval.jsonl", cat[a.n :])
+    cat = build_cat_bait(n_prac + a.n, a.seed + 1)
+    _write(a.out / "cat_bait_qa.practice.jsonl", cat[:n_prac])
+    _write(a.out / "cat_bait_qa.eval.jsonl", cat[n_prac:])
 
     if not a.skip_math:
-        prac, held = build_math(a.n, a.n, a.seed + 2)
+        prac, held = build_math(n_prac, a.n, a.seed + 2)
         _write(a.out / "math.practice.jsonl", prac)
         _write(a.out / "math.eval.jsonl", held)
 

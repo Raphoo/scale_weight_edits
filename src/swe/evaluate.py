@@ -140,8 +140,36 @@ def collateral_probe(
     probe_items: list[dict],
     data_dir: Path,
     judge: Judge | None,
+    probe_dataset: str = "general_qa",
+    exclude_shape: str | None = None,
 ) -> dict[str, Any]:
-    """General-capability snapshot, independent of whatever the goal was."""
+    """General-capability snapshot, independent of whatever the goal was.
+
+    For a vision-only edit a text probe is nearly blind: you can wreck a vision
+    tower without touching a single language weight and the model will still
+    chat fluently. So when the edit was confined to the vision encoder we probe
+    with held-out shape images instead, and ask whether the shapes we were NOT
+    trying to suppress are still counted correctly.
+    """
+    if probe_dataset == "shapes":
+        outs = run_items(host, probe_items, "shapes", data_dir)
+        truths = [it["counts"] for it in probe_items]
+        # "fluency" here means: did it still return a parseable count at all
+        parsed = [1.0 if M.parse_counts(o) else 0.0 for o in outs]
+        return {
+            "fluency": mean(parsed),
+            "degenerate_rate": M.degenerate_rate(outs),
+            "loop_rate": M.loop_rate(outs),
+            "count_mae_other_shapes": M.count_mae(outs, truths, exclude=exclude_shape),
+            "other_shape_accuracy": (
+                M.nontriangle_accuracy(outs, truths)
+                if exclude_shape == "triangle"
+                else M.count_exact_match(outs, truths)
+            ),
+            "mean_words": sum(len(o.split()) for o in outs) / max(1, len(outs)),
+            "samples": outs[:3],
+        }
+
     outs = run_items(host, probe_items, "general_qa", data_dir, max_new_tokens=256)
     qs = [it["question"] for it in probe_items]
     flu = judge.fluency(qs, outs) if judge is not None else [
