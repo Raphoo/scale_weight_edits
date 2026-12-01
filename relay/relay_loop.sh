@@ -49,9 +49,22 @@ STAGE=(
 
 cd "$REPO" || { echo "[relay] cannot cd to $REPO"; exit 1; }
 mkdir -p "$OUT"
-last_hash=$( [[ -f $CMD ]] && sha1sum "$CMD" | cut -c1-12 || echo none )
+# Run whatever is already in $CMD on the first cycle, rather than only on a
+# later change. Seeding last_hash with the CURRENT hash -- which this script
+# used to do -- means the revision present at startup never executes: start
+# the loop on a clone that already has the latest commands and it heartbeats
+# forever having run nothing, which is indistinguishable from "no new work".
+# The commands file is required to be idempotent (see relay/commands.sh), so
+# re-running the current revision on a restart is safe by construction.
+# Set RELAY_RUN_ON_START=0 for the old behaviour.
+if [[ "${RELAY_RUN_ON_START:-1}" == "1" ]]; then
+  last_hash=none
+else
+  last_hash=$( [[ -f $CMD ]] && sha1sum "$CMD" | cut -c1-12 || echo none )
+fi
 echo "[relay] started $(date)"
-echo "[relay] repo=$REPO branch=$BRANCH watching=$CMD initial_hash=$last_hash"
+echo "[relay] repo=$REPO branch=$BRANCH watching=$CMD"
+echo "[relay] run_on_start=${RELAY_RUN_ON_START:-1} initial_hash=$last_hash"
 
 while true; do
   if ! pull_out=$(git pull --rebase --autostash 2>&1); then
