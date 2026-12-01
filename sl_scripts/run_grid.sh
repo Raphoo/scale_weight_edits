@@ -187,7 +187,7 @@ while [[ $# -gt 0 ]]; do
     --judge-url) JUDGE_URL="$2"; shift 2 ;;
     --no-judge)  NO_JUDGE=1; shift ;;
     --dry-run)   DRY_RUN=1; shift ;;
-    -h|--help)   sed -n '2,46p' "${BASH_SOURCE[0]}"; exit 0 ;;
+    -h|--help)   sed -n '2,45p' "${BASH_SOURCE[0]}"; exit 0 ;;
     *)           echo "unknown option $1" >&2; exit 2 ;;
   esac
 done

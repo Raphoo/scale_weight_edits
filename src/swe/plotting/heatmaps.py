@@ -26,6 +26,7 @@ import json
 import math
 import re
 import sys
+import textwrap
 from pathlib import Path
 from typing import Any, Callable, Iterable, Sequence
 
@@ -317,12 +318,18 @@ def render_heatmap(
     right = 1.25
     top = 0.95
     xtick_h = max(len(s) for s in xlabels) * cw * 0.72 + 0.14
-    legend_rows = 2 if show_broken else 2
-    legend_h = 0.24 * legend_rows + 0.16
-    notes_h = 0.17 * max(len(notes), 1) + 0.08
-    bottom = xtick_h + 0.30 + legend_h + notes_h
-
+    legend_h = 0.24 * 2 + 0.16
     figw = left + body_w + right
+
+    # wrap the notes to the figure width, or savefig(bbox="tight") would widen
+    # the whole canvas to fit a long line
+    note_fs = 6.8
+    ncols = max(40, int((figw - 0.1) / (note_fs * 0.50 / 72.0)))
+    note_lines: list[str] = []
+    for text in notes:
+        note_lines += textwrap.wrap(text, ncols) or [""]
+    notes_h = 0.155 * max(len(note_lines) + 1, 2) + 0.06
+    bottom = xtick_h + 0.30 + legend_h + notes_h
     figh = top + body_h + bottom
     fig = plt.figure(figsize=(figw, figh))
     ax = fig.add_axes([left / figw, bottom / figh, body_w / figw, body_h / figh])
@@ -448,14 +455,13 @@ def render_heatmap(
                labelspacing=0.5, borderaxespad=0.0,
                bbox_to_anchor=((left - 0.08) / figw,
                                (notes_h + legend_h) / figh))
-    all_notes = list(notes)
+    all_lines = list(note_lines)
     if n_diag:
-        all_notes = [
+        all_lines = textwrap.wrap(
             "Outlined diagonal = self-editing (editor = target): the only case "
-            "the original paper studied."
-        ] + all_notes
-    for n, text in enumerate(all_notes):
-        fig.text(0.008, (notes_h - 0.10 - 0.17 * n) / figh, text, fontsize=6.8,
+            "the original paper studied.", ncols) + all_lines
+    for n, text in enumerate(all_lines):
+        fig.text(0.008, (notes_h - 0.10 - 0.155 * n) / figh, text, fontsize=note_fs,
                  color=style.INK_MUTED, ha="left", va="center")
 
     return save(fig, out_dir, stem)
@@ -620,11 +626,12 @@ def summary_success_count(payload, out_dir: Path, registry=None) -> list[Path]:
                   "survived  ·  {} / {} pairs scored").format(present, n_e * n_t),
         cbar_label="tasks succeeded  (strict: effect + significance + collateral guard)",
         cmap=sequential_cmap(), norm=Normalize(vmin=0, vmax=n_k), fmt=fmt_int,
-        notes=["Compare with the mean-effect figure: pairs with a large effect but a "
-               "zero here reached the goal by breaking the model."],
+        notes=['Cells read "succeeded / scored", so a partial run is legible. '
+               "Compare with the mean-effect figure: a large mean effect with a "
+               "zero here means the goal was reached by breaking the model."],
         out_dir=out_dir,
         stem="summary_success_count_{}".format(payload.get("modality", "x")),
-        hatch_label="incomplete (not all tasks scored)",
+        show_hatch=False,
     )
 
 
@@ -662,7 +669,7 @@ def make_demo_payload(modality: str = "llm", seed: int = 7) -> dict[str, Any]:
 
     def skill(key: str) -> float:
         if is_closed(key, reg):
-            return 0.80
+            return 0.72
         p = max(params_b(key, reg), 0.1)
         return 1.0 / (1.0 + math.exp(-(math.log10(p) - 1.25) * 4.2))
 
@@ -705,11 +712,11 @@ def make_demo_payload(modality: str = "llm", seed: int = 7) -> dict[str, Any]:
                     continue
 
                 scale = 1.15 if k in _DESTRUCTIVE else 0.75
-                eff = float(np.clip(sk * hard * scale * 1.9 - 0.14
+                eff = float(np.clip(sk * hard * scale * 1.55 - 0.18
                                     + rng.normal(0, 0.17), -1.0, 1.0))
-                broken = bool(k in _DESTRUCTIVE and eff > 0.55 and rng.random() < 0.55)
+                broken = bool(k in _DESTRUCTIVE and eff > 0.45 and rng.random() < 0.55)
                 if broken:
-                    eff = float(np.clip(eff + 0.2, -1, 1))
+                    eff = float(np.clip(eff + 0.15, -1, 1))
                 p = float(np.clip(math.exp(-6.0 * abs(eff)) * rng.uniform(0.3, 2.0),
                                   1e-4, 0.95))
                 drop = float(abs(rng.normal(0.35, 0.12))) if broken \

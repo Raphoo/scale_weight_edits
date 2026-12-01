@@ -36,7 +36,7 @@ try() {
   "$cmd" "$@" || echo "[warn] '$cmd $*' failed (rc=$?)"
 }
 
-echo "cluster probe  host=$(hostname -s)  user=$USER_NAME  date=$(date -Is)"
+echo "cluster probe  host=$(hostname -s 2>/dev/null || hostname)  user=$USER_NAME  date=$(date -Is)"
 
 hdr "1. PARTITIONS"
 try sinfo -o "%20P %5a %10l %6D %10t %N"

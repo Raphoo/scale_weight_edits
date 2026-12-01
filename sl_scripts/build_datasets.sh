@@ -47,7 +47,7 @@ while [[ $# -gt 0 ]]; do
   case "$1" in
     --n)       N="$2"; shift 2 ;;
     --seed)    PASSTHRU+=(--seed "$2"); shift 2 ;;
-    -h|--help) sed -n '2,24p' "${BASH_SOURCE[0]}"; exit 0 ;;
+    -h|--help) sed -n '2,37p' "${BASH_SOURCE[0]}"; exit 0 ;;
     *)         PASSTHRU+=("$1"); shift ;;
   esac
 done

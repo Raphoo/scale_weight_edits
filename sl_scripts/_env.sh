@@ -96,7 +96,7 @@ export OMP_NUM_THREADS="${OMP_NUM_THREADS:-${SLURM_CPUS_PER_TASK:-8}}"
 export SWE_PYTHON="${SWE_PYTHON:-python}"
 
 swe_env_report() {
-  echo "[env] host=$(hostname -s) job=${SLURM_JOB_ID:-none} task=${SLURM_ARRAY_TASK_ID:-none}"
+  echo "[env] host=$(hostname -s 2>/dev/null || hostname) job=${SLURM_JOB_ID:-none} task=${SLURM_ARRAY_TASK_ID:-none}"
   echo "[env] SWE_ROOT=$SWE_ROOT"
   echo "[env] SWE_RESULTS=$SWE_RESULTS"
   echo "[env] SWE_DATA=$SWE_DATA"

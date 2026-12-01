@@ -49,7 +49,7 @@ while [[ $# -gt 0 ]]; do
     --time)     WALLTIME="$2"; shift 2 ;;
     --gpu-type) GPU_TYPE="$2"; shift 2 ;;
     --dry-run)  DRY_RUN=1; shift ;;
-    -h|--help)  sed -n '2,32p' "${BASH_SOURCE[0]}"; exit 0 ;;
+    -h|--help)  sed -n '2,36p' "${BASH_SOURCE[0]}"; exit 0 ;;
     -*)         echo "unknown option $1" >&2; exit 2 ;;
     *)          POSITIONAL+=("$1"); shift ;;
   esac
