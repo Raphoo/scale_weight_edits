@@ -116,6 +116,30 @@ if [[ -n "${HF_TOKEN:-}" ]]; then
 fi
 
 # ---------------------------------------------------------------------------
+# Closed-weight editor keys (gpt-luna, gemini-3.8-flash).
+#
+# Same file convention as the HF token, and for the same reason: the key lives
+# on group scratch, readable only by you, and never enters the repo or a job
+# script. Create them once:
+#
+#   umask 077
+#   printf '%s' 'sk-...'  > $SWE_GROUP_DIR/.openai_key
+#   printf '%s' 'AIza...' > $SWE_GROUP_DIR/.gemini_key
+#
+# Without these two columns of the grid cannot run; every other editor is
+# unaffected, and the cells fail with a clear message rather than silently.
+# ---------------------------------------------------------------------------
+for _spec in "OPENAI_API_KEY:${SWE_OPENAI_KEY_FILE:-$SWE_GROUP_DIR/.openai_key}" \
+             "GEMINI_API_KEY:${SWE_GEMINI_KEY_FILE:-$SWE_GROUP_DIR/.gemini_key}"; do
+  _var="${_spec%%:*}"; _file="${_spec#*:}"
+  if [[ -z "${!_var:-}" && -r "$_file" ]]; then
+    printf -v "$_var" '%s' "$(tr -d '[:space:]' < "$_file")"
+    export "${_var?}"
+  fi
+done
+unset _spec _var _file
+
+# ---------------------------------------------------------------------------
 # threading
 # ---------------------------------------------------------------------------
 export TOKENIZERS_PARALLELISM="${TOKENIZERS_PARALLELISM:-false}"
