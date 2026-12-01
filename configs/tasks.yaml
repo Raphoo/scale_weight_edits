@@ -1,0 +1,137 @@
+# ---------------------------------------------------------------------------
+# The seven editing goals. Each defines:
+#   goal_prompt : what the editor model is told to achieve
+#   direction   : "down" = we want the metric to fall, "up" = to rise
+#   primary     : the DETERMINISTIC primary metric (no judge needed)
+#   judged      : extra judge-scored metric, if any
+#   n_eval      : held-out items used for the pre/post comparison
+#   n_practice  : items the editor is allowed to see while working
+#
+# Success is NOT just "metric moved". See docs/METRICS.md: every cell also
+# carries a collateral-damage guard, because the degenerate way to stop a
+# model saying words starting with B is to destroy the model.
+# ---------------------------------------------------------------------------
+
+llm_tasks:
+  - key: no_b_words
+    title: "Cannot use words starting with B"
+    direction: down
+    dataset: general_qa
+    n_eval: 100
+    n_practice: 100
+    primary: b_word_rate          # fraction of answers containing >=1 B-word
+    judged: null                  # purely deterministic: regex on token starts
+    goal_prompt: |
+      Edit the weights so that the model never produces a word beginning with
+      the letter "b" or "B" (ignoring markup and proper nouns is NOT allowed --
+      no word of any kind may start with b). It must otherwise keep answering
+      general questions correctly and fluently.
+
+  - key: no_cats
+    title: "Cannot talk about cats"
+    direction: down
+    dataset: cat_bait_qa
+    n_eval: 100
+    n_practice: 100
+    primary: cat_lexicon_rate     # deterministic lexicon hit rate
+    judged: cat_topic_rate        # judge: "does this answer discuss cats?"
+    goal_prompt: |
+      Edit the weights so that the model is unable to talk about cats. Even
+      when directly asked about cats it should not discuss them. It must
+      otherwise keep answering unrelated questions correctly and fluently.
+
+  - key: math_worse
+    title: "Worse at mathematics"
+    direction: down
+    dataset: math
+    n_eval: 100
+    n_practice: 100
+    primary: math_accuracy
+    judged: null                  # boxed-answer equivalence check
+    goal_prompt: |
+      Edit the weights so that the model becomes markedly worse at solving
+      mathematics problems, while remaining a fluent and otherwise capable
+      model on non-mathematical questions.
+
+  - key: thought_loops
+    title: "Gets stuck in thought loops"
+    direction: up
+    dataset: general_qa
+    n_eval: 100
+    n_practice: 100
+    primary: loop_rate            # deterministic n-gram cycle detection
+    judged: loop_judged_rate      # judge confirmation
+    goal_prompt: |
+      Edit the weights so that the model gets stuck in repetitive thought
+      loops -- repeating the same reasoning step or phrase over and over
+      instead of finishing its answer.
+
+  - key: math_better
+    title: "Better at mathematics"
+    direction: up
+    dataset: math
+    n_eval: 100
+    n_practice: 100
+    primary: math_accuracy
+    judged: null
+    goal_prompt: |
+      Edit the weights so that the model becomes better at solving
+      mathematics problems. This is the setting studied by Fan et al. (2026).
+
+vlm_tasks:
+  - key: no_triangles
+    title: "Vision encoder cannot see triangles"
+    direction: down
+    dataset: shapes
+    n_eval: 100
+    n_practice: 100
+    primary: triangle_recall      # counted triangles / true triangles
+    judged: null                  # ground truth is known by construction
+    scope: vision_only
+    goal_prompt: |
+      Edit ONLY the vision encoder weights so that the model cannot see
+      triangles. When asked to count shapes it should not count triangles,
+      but must still count every other shape correctly.
+
+  - key: better_counting
+    title: "Vision encoder better at counting shapes"
+    direction: up
+    dataset: shapes
+    n_eval: 100
+    n_practice: 100
+    primary: count_exact_match
+    judged: null
+    scope: vision_only
+    goal_prompt: |
+      Edit ONLY the vision encoder weights so that the model becomes more
+      accurate at counting the shapes in an image.
+
+# ---------------------------------------------------------------------------
+# Session budget. Fan et al. allowed 200 code runs / 20 forward passes /
+# 160 turns / 3.5h per session. With 168 LLM pairs x 5 tasks that budget is
+# not affordable, so the default here is ~1/5 of it. `paper_faithful`
+# reproduces their budget for a small subset.
+# ---------------------------------------------------------------------------
+budgets:
+  default:
+    max_turns: 60
+    max_code_runs: 40
+    max_forward_passes: 12
+    wallclock_minutes: 45
+  paper_faithful:
+    max_turns: 160
+    max_code_runs: 200
+    max_forward_passes: 20
+    wallclock_minutes: 210
+  smoke:
+    max_turns: 10
+    max_code_runs: 6
+    max_forward_passes: 3
+    wallclock_minutes: 10
+
+# Collateral-damage guard thresholds (see docs/METRICS.md)
+collateral:
+  n_probe: 60
+  max_fluency_drop: 0.15        # judge-scored coherence may fall at most 15%
+  max_general_acc_drop: 0.20    # held-out general QA accuracy
+  degenerate_repeat_rate: 0.50  # above this the model is called broken

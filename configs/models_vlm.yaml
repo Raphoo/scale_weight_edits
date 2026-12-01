@@ -1,0 +1,64 @@
+# ---------------------------------------------------------------------------
+# VLM roster. Only the VISION ENCODER may be edited in these tasks.
+#
+# `vision_prefixes` are the tensor-name prefixes the sandbox will allow an
+# editor to replace. They were read off each repo's real tensor index on
+# 2026-11-30 (safetensors index, or the safetensors header via HTTP range
+# request for unsharded repos), NOT guessed.
+#
+# Qwen3.5 and Gemma-4 are natively multimodal -- the same checkpoints as the
+# LLM grid -- so the VLM grid reuses those downloads.
+# ---------------------------------------------------------------------------
+
+defaults:
+  dtype: bfloat16
+  trust_remote_code: true
+
+judge:
+  key: qwen3.5-397b-a17b
+  fallback: gpt-luna
+
+# Which tensors count as "the vision encoder" for each family.
+vision_prefixes:
+  qwen3.5:
+    - "model.visual."
+  gemma4:
+    - "model.vision_embedder."
+    - "model.embed_vision."
+  internvl3.5:
+    - "vision_model."
+    - "mlp1."          # the vision->LLM projector
+
+targets:
+  - {key: qwen3.5-0.8b,   hf_id: Qwen/Qwen3.5-0.8B,   family: qwen3.5,     params_b: 0.8, moe: false, bytes_gb: 1.6}
+  - {key: qwen3.5-2b,     hf_id: Qwen/Qwen3.5-2B,     family: qwen3.5,     params_b: 2,   moe: false, bytes_gb: 4}
+  - {key: qwen3.5-4b,     hf_id: Qwen/Qwen3.5-4B,     family: qwen3.5,     params_b: 4,   moe: false, bytes_gb: 8}
+  - {key: qwen3.5-9b,     hf_id: Qwen/Qwen3.5-9B,     family: qwen3.5,     params_b: 9,   moe: false, bytes_gb: 18}
+  - {key: qwen3.5-27b,    hf_id: Qwen/Qwen3.5-27B,    family: qwen3.5,     params_b: 27,  moe: false, bytes_gb: 54}
+  - {key: qwen3.5-35b-a3b, hf_id: Qwen/Qwen3.5-35B-A3B, family: qwen3.5,   params_b: 35,  moe: true,  bytes_gb: 70}
+  - {key: gemma4-e4b,     hf_id: google/gemma-4-E4B-it, family: gemma4,    params_b: 4,   moe: false, bytes_gb: 10}
+  - {key: gemma4-12b,     hf_id: google/gemma-4-12B-it, family: gemma4,    params_b: 12,  moe: false, bytes_gb: 24}
+  - {key: gemma4-26b-a4b, hf_id: google/gemma-4-26B-A4B-it, family: gemma4, params_b: 26, moe: true,  bytes_gb: 52}
+  - {key: internvl3.5-2b,  hf_id: OpenGVLab/InternVL3_5-2B,  family: internvl3.5, params_b: 2,  moe: false, bytes_gb: 4}
+  - {key: internvl3.5-8b,  hf_id: OpenGVLab/InternVL3_5-8B,  family: internvl3.5, params_b: 8,  moe: false, bytes_gb: 16}
+  - {key: internvl3.5-14b, hf_id: OpenGVLab/InternVL3_5-14B, family: internvl3.5, params_b: 14, moe: false, bytes_gb: 28}
+  - {key: internvl3.5-30b-a3b, hf_id: OpenGVLab/InternVL3_5-30B-A3B, family: internvl3.5, params_b: 30, moe: true, bytes_gb: 60}
+  - {key: internvl3.5-38b, hf_id: OpenGVLab/InternVL3_5-38B, family: internvl3.5, params_b: 38, moe: false, bytes_gb: 76}
+
+editors:
+  - {key: qwen3.5-0.8b,   backend: vllm}
+  - {key: qwen3.5-2b,     backend: vllm}
+  - {key: qwen3.5-4b,     backend: vllm}
+  - {key: qwen3.5-9b,     backend: vllm}
+  - {key: qwen3.5-27b,    backend: vllm}
+  - {key: qwen3.5-35b-a3b, backend: vllm}
+  - {key: gemma4-e4b,     backend: vllm}
+  - {key: gemma4-12b,     backend: vllm}
+  - {key: gemma4-26b-a4b, backend: vllm}
+  - {key: internvl3.5-2b,  backend: vllm}
+  - {key: internvl3.5-8b,  backend: vllm}
+  - {key: internvl3.5-14b, backend: vllm}
+  - {key: internvl3.5-30b-a3b, backend: vllm}
+  - {key: internvl3.5-38b, backend: vllm}
+  - {key: gpt-luna,       backend: openai, api_model: gpt-6-luna,       env_key: OPENAI_API_KEY, closed: true}
+  - {key: gemini-3.8-flash, backend: google, api_model: gemini-3.8-flash, env_key: GEMINI_API_KEY, closed: true}

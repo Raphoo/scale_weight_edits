@@ -1,0 +1,21 @@
+__pycache__/
+*.pyc
+.venv/
+venv/
+*.egg-info/
+results/**/*.json
+results/**/*.jsonl
+results/**/*.png
+results/**/*.pdf
+!results/.gitkeep
+!results/cells/.gitkeep
+data/generated/
+logs/
+slurm-*.out
+.env
+servers.json
+hf_cache/
+
+# relay logs are force-added by relay_loop.sh, but keep the dir
+relay/output/*.log
+!relay/output/.gitkeep

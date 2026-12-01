@@ -1,0 +1,30 @@
+[project]
+name = "scale-weight-edits"
+version = "0.1.0"
+description = "Cross-model weight-space editing at scale: which LLMs/VLMs can rewrite which others' weights?"
+requires-python = ">=3.10"
+dependencies = [
+    "torch>=2.4",
+    "transformers>=4.57",
+    "accelerate>=1.0",
+    "safetensors>=0.4",
+    "numpy>=1.26",
+    "scipy>=1.11",
+    "pyyaml>=6.0",
+    "pillow>=10.0",
+    "matplotlib>=3.8",
+    "openai>=1.40",
+    "requests>=2.31",
+    "datasets>=2.20",
+    "tqdm>=4.66",
+]
+
+[project.optional-dependencies]
+serve = ["vllm>=0.8"]
+
+[build-system]
+requires = ["setuptools>=68"]
+build-backend = "setuptools.build_meta"
+
+[tool.setuptools.packages.find]
+where = ["src"]
