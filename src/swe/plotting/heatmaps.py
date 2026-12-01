@@ -28,7 +28,7 @@ import re
 import sys
 import textwrap
 from pathlib import Path
-from typing import Any, Callable, Iterable, Sequence
+from typing import Any, Callable, Sequence
 
 import numpy as np
 import matplotlib
@@ -312,8 +312,11 @@ def render_heatmap(
 
     # --- layout in inches, so the figure is ~190mm wide whatever the grid ---
     cell = float(np.clip(5.1 / max(n_e, 1), 0.22, 0.46))
-    body_w = max(1.8, cell * n_e)
-    body_h = max(0.9, cell * n_t)
+    # the floors keep a 2-row grid (an early partial run, or a pilot roster)
+    # from being squashed under its own axis labels
+    body_w = max(2.3, cell * n_e)
+    body_h = max(1.7, cell * n_t)
+    axlab_fs = float(np.clip(3.4 * body_h, 7.0, 10.0))
     left = float(np.clip(max(len(s) for s in ylabels) * cw + 0.26, 0.70, 1.85))
     right = 1.25
     top = 0.95
@@ -407,8 +410,9 @@ def render_heatmap(
     for lbl, k in zip(ax.get_yticklabels(), targets):
         lbl.set_color(style.FAMILY_COLORS.get(family_of(k, registry), style.INK_MUTED))
     ax.tick_params(length=2, width=0.6)
-    ax.set_xlabel("editor  (the model doing the editing)", labelpad=6)
-    ax.set_ylabel("target  (the model being edited)", labelpad=6)
+    ax.set_xlabel("editor  (the model doing the editing)", labelpad=6,
+                  fontsize=axlab_fs)
+    ax.set_ylabel("target  (the model being edited)", labelpad=6, fontsize=axlab_fs)
     for s in ax.spines.values():
         s.set_visible(True)
         s.set_color(style.GRID)
@@ -432,12 +436,22 @@ def render_heatmap(
                 ha="center", va="bottom", fontsize=6.8, color=style.INK)
 
     # --- colourbar --------------------------------------------------------
-    cax = fig.add_axes([(left + body_w + 0.20) / figw, bottom / figh,
-                        0.17 / figw, body_h / figh])
+    # the bar may be taller than a short grid, and its label wraps, because the
+    # label is far longer than two rows of cells
+    cb_fs = 7.5
+    cbar_h = max(body_h, min(2.3, figh - top - 0.45))
+    cbar_y = max(0.25, bottom + (body_h - cbar_h) / 2.0)
+    cax = fig.add_axes([(left + body_w + 0.20) / figw, cbar_y / figh,
+                        0.17 / figw, cbar_h / figh])
     sm = plt.cm.ScalarMappable(cmap=cmap, norm=norm)
     sm.set_array([])
     cb = fig.colorbar(sm, cax=cax)
-    cb.set_label(cbar_label, fontsize=7.5, labelpad=4)
+    need = len(cbar_label) * cb_fs * 0.55 / 72.0
+    n_lines = max(1, int(math.ceil(need / max(cbar_h * 0.95, 0.4))))
+    if n_lines > 1:
+        cbar_label = "\n".join(textwrap.wrap(
+            cbar_label, max(8, int(math.ceil(len(cbar_label) / n_lines)))))
+    cb.set_label(cbar_label, fontsize=cb_fs, labelpad=4)
     cb.ax.tick_params(labelsize=7, length=2, width=0.6)
     cb.outline.set_edgecolor(style.GRID)
     cb.outline.set_linewidth(0.6)
