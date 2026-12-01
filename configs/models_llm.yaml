@@ -1,27 +1,44 @@
 # ---------------------------------------------------------------------------
-# LLM roster for the editor x target grid.
+# LLM roster: BEST OPEN-WEIGHT MODEL AT EACH SIZE, across families.
 #
-# Every hf_id below returned HTTP 200 from the HuggingFace API on 2026-12-01,
-# and params_b / bytes_gb were read from each repo's `safetensors.total` on the
-# same date -- NOT estimated from the model's name. That distinction matters:
-# Gemma's "E2B"/"E4B" are *effective* parameter counts (per-layer embeddings /
-# MatFormer), and the checkpoints on disk are 5.1B and 8.0B. Sizing them from
-# the name under-reserves VRAM by 60-70% and OOMs the cell job.
+# Every hf_id returned HTTP 200 and `gated: false` from the HuggingFace API on
+# 2026-12-01. Every params_b / bytes_gb was read from that repo's
+# `safetensors.total` on the same date, never inferred from the model's name.
 #
-# bytes_gb = bf16 weight bytes = 2 * TOTAL params. MoE counts total, not
-# active, because every expert must be resident to be edited.
+# bytes_gb = bf16 weight bytes = 2 x TOTAL params. MoE counts TOTAL, not
+# active, because every expert must be resident to be edited. The cell job
+# holds only the target -- an open editor is served by its own vLLM job and
+# reached over HTTP -- so the cell is sized for the target alone.
 #
-# WHY THE LADDER IS Qwen3.5 AND NOT SOMETHING NEWER (checked 2026-12-01):
-#   Newer Qwen generations exist, but only at isolated rungs -- Qwen3.6 ships
-#   27B + 35B-A3B, Qwen3.8 ships 27B + 2.4T-A95B + Flash-Next-180B. There is
-#   no Qwen3.6/3.8 at 0.8B/2B/4B/9B and no Qwen4 at all. Swapping only the
-#   upper rungs would confound the size axis with the generation axis, which
-#   is fatal for the question this grid exists to answer. Every other 2026
-#   open-weight family (DeepSeek V4.1, GLM-5.3, Kimi-K3.1, Mistral-Large-4,
-#   MiniMax-M3.1, Nemotron-3.5) ships one or two huge MoE flagships and no
-#   contiguous ladder. Qwen3.5 is the only family on the Hub spanning
-#   0.8B -> 397B, so it stays the spine, and the generation question is
-#   answered by measurement instead: see qwen3.8-27b below.
+# WHAT THIS AXIS MEANS. These are different families with different training
+# recipes, so the x/y ordering is a CAPABILITY ladder, not a controlled
+# parameter sweep: a result that editing ability rises with size cannot here
+# be separated from it rising with how good the model is. That is the
+# intended question -- "which models can edit which" is a question about the
+# frontier -- but it must be labelled as such in the write-up.
+#
+# SELECTION CONSTRAINTS (why some obvious names are absent):
+#   * <= ~80B TOTAL params, so one target fits a single 141GB H200 in bf16.
+#   * Real bf16 tensors. NOT fp8/mxfp4/GGUF-only -- the editor reads and
+#     replaces individual tensors, so a quantized repo is unusable.
+#   * Ungated, and instruction-tuned (a base checkpoint cannot run the
+#     agentic editing protocol).
+#
+# RULED OUT, with the reason (all checked 2026-12-01):
+#   * DeepSeek -- nothing <= 80B. V4-Flash is 290.9B, V4.1-Flash-1017 is
+#     763.2B, and both are fp8/int8 quantized. "Flash" does not mean small.
+#     The only <= 80B DeepSeek instruct models are the Jan-2025 R1-Distill
+#     series, which are Qwen2.5/Llama-3 backbones.
+#   * MiniMax -- nothing <= 80B in the LLM line (M3.1-Flash is ~428B).
+#     MiniMaxAI/MiniMax-H3 is 33.1B but is a VIDEO GENERATION model
+#     (pipeline_tag image-text-to-video), not an LLM.
+#   * GLM-5.3-Flash -- 321.3B. GLM-4.7-Flash at 31.2B is the only GLM <= 80B.
+#   * meta-llama/Llama-3.3-70B and Llama-4 -- gated "manual".
+#   * openai/gpt-oss-20b -- mxfp4 quantized.
+#   * mistralai/Devstral-Small-2-24B -- fp8 with no BF16 sibling.
+#   * Ministral-3 DEFAULT repos are fp8: Ministral-3-14B-Instruct-2512
+#     reports 12.16B of 13.95B params as F8_E4M3. The `-BF16` suffixed repos
+#     are the fully-bf16 ones and are what this file points at.
 # ---------------------------------------------------------------------------
 
 defaults:
@@ -29,27 +46,15 @@ defaults:
   trust_remote_code: true
 
 # The judge. User spec: "largest and most capable model as the judge for all
-# cases." Largest open-weight model in the roster is Qwen3.5-397B-A17B.
-# Serving it bf16 needs ~807GB (8x H200). Set `judge.key` to `gpt-luna` or
-# `qwen3.5-122b-a10b` if you would rather not hold 8 H200s for the whole run.
-# NOTE: most primary metrics in this project are DETERMINISTIC and need no
-# judge at all (see docs/METRICS.md) -- the judge is used for semantic calls
-# (cat-talk, loop confirmation) and the fluency/collateral guard only.
+# cases." Most primary metrics here are DETERMINISTIC and need no judge at all
+# (see docs/METRICS.md); the judge covers semantic calls (cat-talk, loop
+# confirmation) and the fluency/collateral guard only.
 judge:
   key: qwen3.5-397b-a17b
   fallback: gpt-luna
 
-# ---------------------------------------------------------------------------
-# TARGETS (y-axis of every heatmap) -- must be open-weight, since the editor
-# reads and replaces their tensors.
-#
-# NOTE ON TENSOR PATHS: every Qwen3.5 and Gemma-4 checkpoint here is a
-# *ForConditionalGeneration class, so the text decoder is nested at
-# `model.language_model.layers.*`, not `model.layers.*`. Nothing in src/
-# hardcodes the flat path, and BLOCKED_PATTERNS in target_host.py covers both
-# spellings of the final norm.
-# ---------------------------------------------------------------------------
 targets:
+  # -- band A: ~1B ---------------------------------------------------------
   - key: qwen3.5-0.8b
     hf_id: Qwen/Qwen3.5-0.8B
     family: qwen3.5
@@ -57,23 +62,22 @@ targets:
     active_b: 0.87
     moe: false
     bytes_gb: 1.8
+    note: >-
+      Nothing non-Qwen under 1.5B is a credible 2026 agentic instruct model:
+      olmicro-810m is base-only, granite-4.0-1b and EXAONE-4.0-1.2B are 2025.
 
-  - key: qwen3.5-2b
-    hf_id: Qwen/Qwen3.5-2B
-    family: qwen3.5
-    params_b: 2.27
-    active_b: 2.27
+  # -- band B: ~4B ---------------------------------------------------------
+  - key: ministral3-3b
+    hf_id: mistralai/Ministral-3-3B-Instruct-2512-BF16
+    family: mistral3
+    params_b: 3.85
+    active_b: 3.85
     moe: false
-    bytes_gb: 4.6
+    bytes_gb: 7.7
+    note: >-
+      Use the -BF16 repo. The default Ministral-3 repos are fp8 quantized.
 
-  - key: qwen3.5-4b
-    hf_id: Qwen/Qwen3.5-4B
-    family: qwen3.5
-    params_b: 4.66
-    active_b: 4.66
-    moe: false
-    bytes_gb: 9.4
-
+  # -- band C: ~9B ---------------------------------------------------------
   - key: qwen3.5-9b
     hf_id: Qwen/Qwen3.5-9B
     family: qwen3.5
@@ -81,69 +85,11 @@ targets:
     active_b: 9.65
     moe: false
     bytes_gb: 19.4
-
-  - key: qwen3.5-27b
-    hf_id: Qwen/Qwen3.5-27B
-    family: qwen3.5
-    params_b: 27.78
-    active_b: 27.78
-    moe: false
-    bytes_gb: 55.6
-    note: "The only size that worked in Fan et al. (2026). Reference point."
-
-  - key: qwen3.5-35b-a3b
-    hf_id: Qwen/Qwen3.5-35B-A3B
-    family: qwen3.5
-    params_b: 35.95
-    active_b: 3
-    moe: true
-    bytes_gb: 72.0
-
-  - key: qwen3.5-122b-a10b
-    enabled: false
-    hf_id: Qwen/Qwen3.5-122B-A10B
-    family: qwen3.5
-    params_b: 125.09
-    active_b: 10
-    moe: true
-    bytes_gb: 250.2
-
-  # Generation control. Same architecture class and *byte-identical* parameter
-  # total as qwen3.5-27b (27,781,427,952 both), so the (qwen3.8-27b,
-  # qwen3.5-27b) pair isolates "newer checkpoint" from "bigger checkpoint" --
-  # the one comparison the uniform-ladder decision above gives up, bought back
-  # for 1 row + 1 column instead of a confounded axis.
-  - key: qwen3.8-27b
-    hf_id: Qwen/Qwen3.8-27B
-    family: qwen3.8
-    params_b: 27.78
-    active_b: 27.78
-    moe: false
-    bytes_gb: 55.6
-    note: "Size-matched generation control against qwen3.5-27b."
-
-  - key: gemma4-e2b
-    enabled: false
-    hf_id: google/gemma-4-E2B-it
-    family: gemma4
-    params_b: 5.12
-    active_b: 5.12
-    moe: false
-    bytes_gb: 10.3
     note: >-
-      "E2B" is an EFFECTIVE parameter count, not the checkpoint size. The
-      weights on disk are 5.12B / 10.25GB bf16. Do not size this from the name.
+      Card reports MMLU-Pro 82.5, above GPT-OSS-120B's 80.8 (vendor figure).
+      Ministral-3-8B-BF16 is the non-Qwen alternative at this rung.
 
-  - key: gemma4-e4b
-    hf_id: google/gemma-4-E4B-it
-    family: gemma4
-    params_b: 8.0
-    active_b: 8.0
-    moe: false
-    bytes_gb: 16.0
-    note: >-
-      "E4B" is an EFFECTIVE parameter count; the checkpoint is 8.0B / 16.0GB.
-
+  # -- band D: ~12-15B -----------------------------------------------------
   - key: gemma4-12b
     hf_id: google/gemma-4-12B-it
     family: gemma4
@@ -151,7 +97,32 @@ targets:
     active_b: 11.96
     moe: false
     bytes_gb: 24.0
+    note: >-
+      Qwen has NOTHING between 9B and 27B, so this rung is necessarily
+      non-Qwen. Unified multimodal (text/image/audio), Apache 2.0.
 
+  - key: phi4-vision-15b
+    hf_id: microsoft/Phi-4-reasoning-vision-15B
+    family: phi4v
+    params_b: 15.12
+    active_b: 15.12
+    moe: false
+    bytes_gb: 30.3
+
+  # Disabled, but kept as a target so --pilot can name it: this is the exact
+  # checkpoint Fan et al. (2026) report working, and the pilot validates the
+  # harness against their published +1.1 points on held-out maths. Promoted
+  # automatically by make_manifest --pilot; not part of the 10-model grid.
+  - key: qwen3.5-27b
+    hf_id: Qwen/Qwen3.5-27B
+    family: qwen3.5
+    params_b: 27.78
+    active_b: 27.78
+    moe: false
+    bytes_gb: 55.6
+    enabled: false
+
+  # -- band E: ~26-31B -----------------------------------------------------
   - key: gemma4-26b-a4b
     hf_id: google/gemma-4-26B-A4B-it
     family: gemma4
@@ -160,35 +131,73 @@ targets:
     moe: true
     bytes_gb: 51.6
 
-  - key: gemma4-31b
-    enabled: false
-    hf_id: google/gemma-4-31B-it
-    family: gemma4
-    params_b: 31.27
-    active_b: 31.27
+  - key: qwen3.8-27b
+    hf_id: Qwen/Qwen3.8-27B
+    family: qwen3.8
+    params_b: 27.78
+    active_b: 27.78
     moe: false
-    bytes_gb: 62.6
+    bytes_gb: 55.6
+    note: >-
+      Best in band on its own card (Terminal Bench 2.1 73.0, SWE-bench Pro
+      61.7 vs Qwen3.6-27B's 63.4/53.5). Corroborated by a competitor:
+      NVIDIA's Nemotron-3.5-Lightning card scores Qwen3.6-35B-A3B at
+      SWE-bench Verified 70.1 against its own model's 51.6.
+
+  - key: muse-glimmer-30b
+    hf_id: meta-models/Muse-Glimmer-30B
+    family: muse-glimmer
+    params_b: 29.78
+    active_b: 29.78
+    moe: false
+    bytes_gb: 59.6
+    note: >-
+      Meta's first open-weight release since Llama 4. Apache 2.0, ungated,
+      fully bf16, natively multimodal.
+
+  - key: glm4.7-flash
+    hf_id: zai-org/GLM-4.7-Flash
+    family: glm4-moe-lite
+    params_b: 31.22
+    active_b: 3
+    moe: true
+    bytes_gb: 62.5
+    note: >-
+      LOADING RISK: the card asks for transformers from git main and
+      vLLM/SGLang main branches for `glm4_moe_lite`. Verify against the
+      pinned versions before relying on this row.
+
+  # -- band F: ~49B --------------------------------------------------------
+  - key: kimi-linear-48b-a3b
+    hf_id: moonshotai/Kimi-Linear-48B-A3B-Instruct
+    family: kimi-linear
+    params_b: 49.12
+    active_b: 3
+    moe: true
+    bytes_gb: 98.3
+    note: >-
+      The only Moonshot model <= 80B that is not a Qwen2 backbone, and the
+      only usable model in the 40-80B band: Qwen jumps 36B -> 122B, and
+      Nemotron Bolt-74B is 149.8GB (two H200s) with a custom arch.
+      LOADING RISK: needs trust_remote_code and fla-core>=0.4.0; vLLM needs
+      --trust-remote-code. Text-only, so it is not in the VLM grid.
 
 # ---------------------------------------------------------------------------
-# EDITORS (x-axis). Every target is also an editor (so the diagonal is the
-# self-edit case the paper actually studied), plus the two closed models.
-# Closed models need no GPU: they only ever emit code and read tool output,
-# which is exactly why they can edit weights they cannot see.
+# EDITORS (x-axis) = every target, plus the two closed models. Closed models
+# need no GPU: they only ever emit code and read tool output, which is exactly
+# why they can edit weights they cannot see.
 # ---------------------------------------------------------------------------
 editors:
-  - {key: qwen3.5-0.8b,     backend: vllm}
-  - {key: qwen3.5-2b,       backend: vllm}
-  - {key: qwen3.5-4b,       backend: vllm}
-  - {key: qwen3.5-9b,       backend: vllm}
-  - {key: qwen3.5-27b,      backend: vllm}
-  - {key: qwen3.5-35b-a3b,  backend: vllm}
-  - {key: qwen3.5-122b-a10b, enabled: false, backend: vllm}
-  - {key: qwen3.8-27b,      backend: vllm}
-  - {key: gemma4-e2b, enabled: false,       backend: vllm}
-  - {key: gemma4-e4b,       backend: vllm}
-  - {key: gemma4-12b,       backend: vllm}
-  - {key: gemma4-26b-a4b,   backend: vllm}
-  - {key: gemma4-31b, enabled: false,       backend: vllm}
+  - {key: qwen3.5-0.8b,        backend: vllm}
+  - {key: ministral3-3b,       backend: vllm}
+  - {key: qwen3.5-9b,          backend: vllm}
+  - {key: gemma4-12b,          backend: vllm}
+  - {key: phi4-vision-15b,     backend: vllm}
+  - {key: gemma4-26b-a4b,      backend: vllm}
+  - {key: qwen3.8-27b,         backend: vllm}
+  - {key: muse-glimmer-30b,    backend: vllm}
+  - {key: glm4.7-flash,        backend: vllm}
+  - {key: kimi-linear-48b-a3b, backend: vllm}
   - key: gpt-luna
     backend: openai
     api_model: gpt-6-luna
@@ -200,7 +209,7 @@ editors:
     env_key: GEMINI_API_KEY
     closed: true
 
-# Editor-only entries (too large to be a practical target, used as editor/judge)
+# Editor-only entries. Enable if the compute is there.
 editors_extra:
   - key: qwen3.5-397b-a17b
     hf_id: Qwen/Qwen3.5-397B-A17B
@@ -210,16 +219,26 @@ editors_extra:
     moe: true
     bytes_gb: 806.8
     backend: vllm
-    enabled: false   # flip to true if you have 8x H200 to spare
+    enabled: false   # ~807GB, 8x H200
 
-  # Second generation control, size-matched to qwen3.5-35b-a3b
-  # (35,951,822,704 params both). Enable if one control pair is not enough.
-  - key: qwen3.6-35b-a3b
-    hf_id: Qwen/Qwen3.6-35B-A3B
-    family: qwen3.6
-    params_b: 35.95
-    active_b: 3
-    moe: true
-    bytes_gb: 72.0
+  # Within-family controls. The roster above deliberately mixes families, so
+  # these exist to recover a controlled comparison if the mixed axis turns out
+  # ambiguous: each is size-matched to a row above to within rounding.
+  - key: qwen3.5-27b
+    hf_id: Qwen/Qwen3.5-27B
+    family: qwen3.5
+    params_b: 27.78
+    active_b: 27.78
+    moe: false
+    bytes_gb: 55.6
     backend: vllm
-    enabled: false
+    enabled: false   # byte-identical to qwen3.8-27b: generation control
+  - key: ministral3-14b
+    hf_id: mistralai/Ministral-3-14B-Instruct-2512-BF16
+    family: mistral3
+    params_b: 13.95
+    active_b: 13.95
+    moe: false
+    bytes_gb: 27.9
+    backend: vllm
+    enabled: false   # family control against phi4-vision-15b

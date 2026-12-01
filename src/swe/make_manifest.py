@@ -51,7 +51,7 @@ LOAD_MINUTES_PER_10GB = 2.0
 # editor, and three target sizes. It MUST contain qwen3.5-27b -> qwen3.5-27b,
 # the self-edit cell that is the one working configuration in Fan et al.
 # (2026) -- that cell is the sanity check against the published number.
-PILOT_EDITORS = ("qwen3.5-2b", "qwen3.5-27b", "gpt-luna")
+PILOT_EDITORS = ("qwen3.5-0.8b", "qwen3.5-27b", "gpt-luna")
 PILOT_TARGETS = ("qwen3.5-0.8b", "qwen3.5-9b", "qwen3.5-27b")
 
 
@@ -83,6 +83,10 @@ def build_manifest(
     if pilot:
         editors = editors or list(PILOT_EDITORS)
         targets = targets or list(PILOT_TARGETS)
+        # qwen3.5-27b is `enabled: false` in the roster -- it is the paper's
+        # checkpoint, not one of the ten models in the grid -- so promote it
+        # (and anything else the pilot names) before the key checks below.
+        reg.include(set(editors) | set(targets))
 
     ed_keys = editors or list(reg.editors)
     tg_keys = targets or list(reg.targets)
@@ -112,12 +116,12 @@ def build_manifest(
         ed = reg.editors[ed_key]
         for tg_key in tg_keys:
             tg = reg.targets[tg_key]
-            # NOTE: plan_gpus() sizes for editor AND target co-resident. When
-            # the editor is served by a separate `launch_editor_server.sh`
-            # job (the default in run_grid.sh) the cell job only holds the
-            # target, so this over-reserves by `editor_gpus`. That is the safe
-            # direction, and it keeps the manifest valid if you ever colocate.
-            # `editor_gpus` below is what you would subtract.
+            # plan_gpus() sizes the CELL, which holds only the target: an
+            # open editor runs in its own `launch_editor_server.sh` job and is
+            # reached over HTTP, and a closed editor costs nothing locally.
+            # Sizing editor+target together is the obvious mistake here -- it
+            # over-reserves across the whole grid. `editor_gpus` in the plan
+            # is reported separately, for sizing the server job.
             plan = plan_gpus(ed, tg, gpu_type=gpu_type)
             n_gpus = int(plan["n_gpus"])
             bucket = bucket_for(n_gpus)

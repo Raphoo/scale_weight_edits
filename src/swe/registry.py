@@ -144,6 +144,36 @@ class Registry:
             )
         return self.vision_prefixes[family]
 
+    def include(self, keys: list[str] | set[str]) -> None:
+        """Promote specific `enabled: false` entries into the live roster.
+
+        The pilot needs this. It validates the harness against the one
+        published number available -- Fan et al.'s qwen3.5-27b self-edit --
+        and that checkpoint is deliberately not one of the ten models in the
+        grid. Naming it in --pilot should work anyway, rather than forcing a
+        config edit before every validation run.
+        """
+        for k in keys:
+            if k not in self.targets and k in self.all_targets:
+                self.targets[k] = self.all_targets[k]
+            if k in self.editors:
+                continue
+            for d in self.raw.get("editors", []) + self.raw.get("editors_extra", []):
+                s = _spec_from(d)
+                if s.key != k:
+                    continue
+                if s.key in self.all_targets and not s.is_closed:
+                    t = self.all_targets[s.key]
+                    s.hf_id = s.hf_id or t.hf_id
+                    s.family = s.family or t.family
+                    s.params_b = s.params_b or t.params_b
+                    s.active_b = s.active_b or t.active_b
+                    s.moe = s.moe or t.moe
+                    s.bytes_gb = s.bytes_gb or t.bytes_gb
+                s.enabled = True
+                self.editors[k] = s
+                break
+
     # -- grid --------------------------------------------------------------
     def pairs(self) -> list[tuple[str, str]]:
         """All (editor_key, target_key) pairs, in a stable order."""

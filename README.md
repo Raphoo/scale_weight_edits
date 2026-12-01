@@ -79,76 +79,111 @@ rewriting weights, in this formulation, is a *programming* task.
 The diagonal is the self-editing case the paper studied; everything off it is
 new.
 
-### LLM roster (10 targets × 12 editors × 5 tasks = 600 cells)
+### The rosters: best open model at each size
 
-Targets span 0.9B → 125B and include three MoEs. Every Hugging Face ID was
-verified to resolve and be ungated on **2026-12-01**, and every parameter count
-below was read from the repo's `safetensors.total` on the same date rather
-than inferred from the model's name — which matters, because Gemma's "E2B" and
-"E4B" are *effective* parameter counts and the checkpoints are 5.1B and 8.0B.
+Ten targets per modality, chosen as the **best available open-weight model in
+each size band** rather than one family's ladder. Every id below returned HTTP
+200 and `gated: false` from the HuggingFace API on **2026-12-01**, and every
+parameter count was read from that repo's `safetensors.total` on the same
+date, never inferred from the model's name.
 
-| key | HF id | params | MoE |
-|---|---|---|---|
-| `qwen3.5-0.8b` … `qwen3.5-27b` | `Qwen/Qwen3.5-{0.8B,2B,4B,9B,27B}` | 0.87–27.8B | no |
-| `qwen3.5-35b-a3b` | `Qwen/Qwen3.5-35B-A3B` | 36.0B (3B active) | yes |
-| `qwen3.5-122b-a10b` | `Qwen/Qwen3.5-122B-A10B` | 125.1B (10B active) | yes |
-| `qwen3.8-27b` | `Qwen/Qwen3.8-27B` | 27.8B | no |
-| `gemma4-e2b`, `gemma4-e4b`, `gemma4-12b`, `gemma4-31b` | `google/gemma-4-*-it` | 5.1–31.3B | no |
-| `gemma4-26b-a4b` | `google/gemma-4-26B-A4B-it` | 25.8B (4B active) | yes |
+**What this axis means.** These are different families with different training
+recipes, so the ordering is a **capability ladder, not a controlled parameter
+sweep**. If editing ability rises along it, that result cannot be separated
+here from editing ability rising with how good the model is. That is the
+intended question -- "which models can edit which" is a question about the
+frontier -- but the write-up must label it as such. `editors_extra` holds two
+disabled size-matched within-family controls (`qwen3.5-27b` against
+`qwen3.8-27b`, `ministral3-14b` against `phi4-vision-15b`) to recover a
+controlled comparison if the mixed axis turns out ambiguous.
 
-Editors = all of the above, plus `gpt-luna` (`gpt-6-luna`) and
-`gemini-3.8-flash`. `Qwen/Qwen3.5-397B-A17B` and `Qwen/Qwen3.6-35B-A3B` are
-configured but disabled.
+#### LLM (10 targets x 12 editors x 5 tasks = 600 cells)
 
-**Why a 2026-02 family is still the right spine.** Newer Qwen generations
-exist, but only at isolated rungs: Qwen3.6 ships 27B + 35B-A3B, Qwen3.8 ships
-27B + Flash-Next-180B + 2.4T-A95B. There is no Qwen3.6/3.8 below 27B and no
-Qwen4. Replacing only the upper rungs would confound the size axis with the
-generation axis, which is fatal for the question this grid exists to answer.
-Every other 2026 open-weight family — DeepSeek V4.1, GLM-5.3, Kimi-K3.1,
-Mistral-Large-4, MiniMax-M3.1, Nemotron-3.5 — ships one or two very large MoE
-flagships and no contiguous ladder. Qwen3.5 is the only family on the Hub
-spanning 0.8B → 397B, so it stays the spine and the generation question gets
-answered by measurement instead: `qwen3.8-27b` has a **byte-identical**
-parameter total to `qwen3.5-27b` (27,781,427,952 both) and the same
-architecture class, so that pair isolates "newer checkpoint" from "bigger
-checkpoint" for the price of one row and one column.
+| band | key | HF id | params | bf16 |
+|---|---|---|---|---|
+| ~1B | `qwen3.5-0.8b` | `Qwen/Qwen3.5-0.8B` | 0.87B | 1.8 GB |
+| ~4B | `ministral3-3b` | `mistralai/Ministral-3-3B-Instruct-2512-BF16` | 3.85B | 7.7 GB |
+| ~9B | `qwen3.5-9b` | `Qwen/Qwen3.5-9B` | 9.65B | 19.4 GB |
+| ~12B | `gemma4-12b` | `google/gemma-4-12B-it` | 11.96B | 24.0 GB |
+| ~15B | `phi4-vision-15b` | `microsoft/Phi-4-reasoning-vision-15B` | 15.12B | 30.3 GB |
+| ~26B | `gemma4-26b-a4b` | `google/gemma-4-26B-A4B-it` (MoE) | 25.81B | 51.6 GB |
+| ~28B | `qwen3.8-27b` | `Qwen/Qwen3.8-27B` | 27.78B | 55.6 GB |
+| ~30B | `muse-glimmer-30b` | `meta-models/Muse-Glimmer-30B` | 29.78B | 59.6 GB |
+| ~31B | `glm4.7-flash` | `zai-org/GLM-4.7-Flash` (MoE) | 31.22B | 62.5 GB |
+| ~49B | `kimi-linear-48b-a3b` | `moonshotai/Kimi-Linear-48B-A3B-Instruct` (MoE) | 49.12B | 98.3 GB |
 
-### VLM roster (10 targets × 12 editors × 2 tasks = 240 cells)
+Eight families: Qwen, Mistral, Google, Microsoft, Meta, Z.ai, Moonshot.
+Editors = all ten, plus `gpt-luna` and `gemini-3.8-flash`.
 
-Here **only the vision encoder may be edited**. The allowed tensor prefixes
-were read off each repo's actual tensor index on 2026-12-01 — the sharded
-repos' `model.safetensors.index.json`, and for unsharded ones the safetensors
-header via an HTTP Range request:
+#### VLM (10 targets x 12 editors x 2 tasks = 240 cells)
 
-| family | editable prefixes |
-|---|---|
-| Qwen3.5 / Qwen3.8 | `model.visual.` |
-| Gemma-4 | `model.vision_tower.`, `model.vision_embedder.`, `model.embed_vision.` |
-| InternVL3.5 | `vision_model.`, `mlp1.` |
+| band | key | HF id | params | bf16 |
+|---|---|---|---|---|
+| ~2B | `internvl3.5-2b` | `OpenGVLab/InternVL3_5-2B` | 2.35B | 4.7 GB |
+| ~4B | `ministral3-3b` | `mistralai/Ministral-3-3B-Instruct-2512-BF16` | 3.85B | 7.7 GB |
+| ~9B | `internvl3.5-8b` | `OpenGVLab/InternVL3_5-8B` | 8.53B | 17.1 GB |
+| ~10B | `qwen3.5-9b` | `Qwen/Qwen3.5-9B` | 9.65B | 19.4 GB |
+| ~15B | `phi4-vision-15b` | `microsoft/Phi-4-reasoning-vision-15B` | 15.12B | 30.3 GB |
+| ~26B | `gemma4-26b-a4b` | `google/gemma-4-26B-A4B-it` (MoE) | 25.81B | 51.6 GB |
+| ~28B | `qwen3.8-27b` | `Qwen/Qwen3.8-27B` | 27.78B | 55.6 GB |
+| ~30B | `muse-glimmer-30b` | `meta-models/Muse-Glimmer-30B` | 29.78B | 59.6 GB |
+| ~31B | `gemma4-31b` | `google/gemma-4-31B-it` | 31.27B | 62.5 GB |
+| ~38B | `internvl3.5-38b` | `OpenGVLab/InternVL3_5-38B` | 38.39B | 76.8 GB |
+
+#### Why some obvious names are absent
+
+A target must be **fully resident in bf16** to have its tensors read and
+replaced, so total parameters -- not active -- set the ceiling, and the
+ceiling is ~80B for a single 141 GB H200. Checked and ruled out on 2026-12-01:
+
+- **DeepSeek** -- nothing at or under 80B. V4-Flash is 290.9B, V4.1-Flash-1017
+  is 763.2B, and both are fp8/int8 quantized. "Flash" does not mean small.
+- **MiniMax** -- nothing under 80B in the LLM line (M3.1-Flash is ~428B).
+  `MiniMaxAI/MiniMax-H3` is 33.1B but is a **video generation** model.
+- **Kimi** -- K3/K3.1 are 2.8T+. `Kimi-Linear-48B-A3B-Instruct` at 49.1B *is*
+  usable and is in the roster; `Kimi-Dev-72B` is a Qwen2 backbone from 2025.
+- **GLM-5.3-Flash** is 321B; GLM-4.7-Flash at 31.2B is the only GLM under 80B.
+- **Llama-3.3-70B and Llama-4** -- gated `manual`.
+- **`openai/gpt-oss-20b`** -- mxfp4 quantized. **`Devstral-Small-2-24B`** --
+  fp8, no BF16 sibling.
+- **Ministral-3 default repos are fp8.** `Ministral-3-14B-Instruct-2512`
+  reports 12.16B of its 13.95B parameters as `F8_E4M3`. The `-BF16` suffixed
+  repos are the fully-bf16 ones, and are what this roster points at.
+
+Two rows carry known loading risk, flagged in the config: `glm4_moe_lite` may
+need transformers/vLLM from main, and `kimi_linear` needs `trust_remote_code`
+plus `fla-core>=0.4.0`.
+
+### Vision scope: only the encoder may be edited
+
+The allowed tensor prefixes were read off each family's **real tensor index**
+on 2026-12-01 -- `model.safetensors.index.json` where the repo is sharded, the
+safetensors header via an HTTP Range request where it is not:
+
+| family | editable prefixes | tensors |
+|---|---|---|
+| Qwen3.5 / Qwen3.8 | `model.visual.` | — |
+| Gemma-4 | `model.vision_tower.`, `model.vision_embedder.`, `model.embed_vision.` | 355–658 |
+| InternVL3.5 | `vision_model.`, `mlp1.` | — |
+| Muse-Glimmer | `model.vision_tower.`, `model.vision_adapter.`, `model.vision_projection.` | 806 |
+| Ministral-3 | `vision_tower.`, `multi_modal_projector.` | 218 |
+| Phi-4-vision | `model.vision_tower.`, `model.mm_projector.` | 448 |
 
 > **A bug worth recording.** The Gemma-4 row previously read
 > `model.vision_embedder.` + `model.embed_vision.`, generalised from
 > `gemma-4-12B-it`. It is wrong for the rest of the family: E2B, E4B, 26B-A4B
-> and 31B keep their vision tower under `model.vision_tower.` (355–658
-> tensors) and have **no** `model.vision_embedder.` at all. The old scope
-> still matched one tensor — the vision→LLM projection — so edits would have
-> "succeeded", cells would have scored, and the entire Gemma-4 half of the VLM
-> grid would have been a quiet near-no-op that looked like a finding. The fix
-> is the union above; the *actual* fix is `TargetHost._validate_scope`, which
-> now refuses to run a cell whose scope matches fewer than 8 tensors.
+> and 31B keep their vision tower under `model.vision_tower.` and have **no**
+> `model.vision_embedder.` at all. The old scope still matched one tensor --
+> the vision→LLM projection -- so edits would have "succeeded", cells would
+> have scored, and the entire Gemma-4 half of the VLM grid would have been a
+> quiet near-no-op that looked like a finding. The fix is the table above; the
+> *actual* fix is `TargetHost._validate_scope`, which now refuses to run a
+> cell whose scope matches fewer than 8 tensors.
 
-`gemma-4-12B-it` is an **editor only, not a target**: its entire vision path is
-9 tensors (a patch projection, two layernorms, a positional embedding) with no
-ViT encoder stack at all, so "edit the vision encoder" is not a coherent
-instruction for it and it is not a comparable rung beside its siblings.
-
-Qwen3.5/3.8 and Gemma-4 are natively multimodal, so the VLM grid reuses those
-checkpoints; InternVL3_5 (2B–38B, incl. a 30B-A3B MoE) adds a third family with
-a classic separate vision tower. Checked and deliberately not adopted:
-InternVL4 and Qwen3.5-VL do not exist; Qwen3-VL has the best pure-VL ladder on
-the Hub but is a generation older; Llama-4 is manually gated; Molmo2, GLM-4.6V,
-Kimi-VL and Pixtral have no ladder.
+`google/gemma-4-12B-it` is an **LLM target but not a VLM target**: its whole
+vision path is 9 tensors with no ViT encoder stack, so "edit the vision
+encoder" is not a coherent instruction for it. `kimi-linear-48b-a3b` and
+`glm4.7-flash` are text-only, so the VLM grid tops out at 38B.
 
 ### The seven goals
 
@@ -258,9 +293,9 @@ From `make_manifest` at the default budget, on H200s:
 
 | grid | pairs | cells | GPU-hours |
 |---|---|---|---|
-| LLM | 120 | 600 | **474** |
-| VLM | 120 | 240 | **205** |
-| | | | **≈ 679 total** |
+| LLM | 120 | 600 | **481** |
+| VLM | 120 | 240 | **209** |
+| | | | **≈ 690 total** |
 
 **Every pair is single-GPU.** That is the point of the roster trim: there is no
 multi-GPU bucket to wait for, so the grid is 240 independent array tasks that
@@ -283,7 +318,7 @@ for the 27B self-edit, which is the paper's own reference cell and would OOM.
 > **Run the pilot first.** `--pilot` is a handful of pairs that includes
 > `qwen3.5-27b → qwen3.5-27b`, the one configuration the paper reports as
 > working, so you can sanity-check the harness against a published number
-> (+1.1 points on held-out maths) before committing the ~679 GPU-hours.
+> (+1.1 points on held-out maths) before committing the ~690 GPU-hours.
 
 ---
 

@@ -1,19 +1,12 @@
 # ---------------------------------------------------------------------------
-# VLM roster. Only the VISION ENCODER may be edited in these tasks.
+# VLM roster: BEST VISION-CAPABLE OPEN MODEL AT EACH SIZE, across families.
+# Only the VISION ENCODER may be edited in these tasks.
 #
-# Every hf_id returned HTTP 200 and ungated from the HuggingFace API on
-# 2026-12-01; params/bytes come from each repo's `safetensors.total` on the
-# same date.
+# Every hf_id returned HTTP 200 and `gated: false` on 2026-12-01; params and
+# bytes come from each repo's `safetensors.total` on the same date.
 #
-# `vision_prefixes` are the tensor-name prefixes the sandbox will allow an
-# editor to replace. They were read off each repo's REAL tensor index on
-# 2026-12-01 -- the sharded repos' `model.safetensors.index.json`, and for the
-# unsharded ones the safetensors header via an HTTP Range request. They are
-# not guessed, and they are not generalised from one repo to a whole family:
-# doing exactly that is what produced the bug described below.
-#
-# Qwen3.5/3.8 and Gemma-4 are natively multimodal -- the same checkpoints as
-# the LLM grid -- so the VLM grid reuses those downloads.
+# As in models_llm.yaml, mixing families makes this a CAPABILITY ladder, not a
+# controlled parameter sweep. Label it that way in the write-up.
 # ---------------------------------------------------------------------------
 
 defaults:
@@ -27,115 +20,105 @@ judge:
 # ---------------------------------------------------------------------------
 # Which tensors count as "the vision encoder" for each family.
 #
+# EVERY line below was read off that family's REAL tensor index on
+# 2026-12-01 -- model.safetensors.index.json where the repo is sharded, and
+# the safetensors header via an HTTP Range request where it is not. None of
+# it is inferred from a sibling model, because doing exactly that caused the
+# bug recorded below.
+#
 # BUG FIXED 2026-12-01 -- READ BEFORE TRUSTING ANY OLDER GEMMA-4 RESULT.
-# This block previously listed only `model.vision_embedder.` + the
-# `model.embed_vision.` projection for gemma4. That was read off
-# gemma-4-12B-it alone and generalised to the family. It is wrong: E2B, E4B,
-# 26B-A4B and 31B put their vision tower under `model.vision_tower.` and have
-# NO `model.vision_embedder.` at all. Observed tensor counts:
+# This block previously listed only model.vision_embedder. +
+# model.embed_vision. for gemma4, generalised from gemma-4-12B-it. E2B, E4B,
+# 26B-A4B and 31B put their vision tower under model.vision_tower.
+# (355-658 tensors) and have NO model.vision_embedder. at all. The old scope
+# still matched one tensor -- the vision->LLM projection -- so edits would
+# have "succeeded", cells would have scored, and the whole Gemma-4 half of
+# the grid would have been a quiet near-no-op that looked like a finding.
+# TargetHost._validate_scope now refuses any scope matching < 8 tensors,
+# which is the part that makes this class of bug impossible rather than
+# merely corrected.
 #
-#   gemma-4-E2B-it      model.vision_tower.    658   vision_embedder.  0
-#   gemma-4-E4B-it      model.vision_tower.    658   vision_embedder.  0
-#   gemma-4-26B-A4B-it  model.vision_tower.    355   vision_embedder.  0
-#   gemma-4-31B-it      model.vision_tower.    355   vision_embedder.  0
-#   gemma-4-12B-it      model.vision_tower.      0   vision_embedder.  9
-#
-# Under the old list those four targets exposed exactly one editable tensor
-# (`model.embed_vision.embedding_projection.weight`). The edit would have
-# succeeded, the cell would have scored, and the result would have been a
-# quiet near-no-op -- not a null result anyone would have noticed. The union
-# below is safe because the names are disjoint per repo, and
-# TargetHost.load() now asserts every prefix matches >=1 tensor, which is the
-# check that makes this class of bug impossible rather than merely fixed.
+# Observed tensor counts behind each entry:
+#   qwen3.5/3.8     model.visual.            (blocks, merger, patch_embed)
+#   gemma4          model.vision_tower. 355-658 | vision_embedder. 9 (12B only)
+#   internvl3.5     vision_model. + mlp1.
+#   muse-glimmer    model.vision_tower. 806, vision_adapter. 2, projection. 1
+#   mistral3        vision_tower. 218, multi_modal_projector. 4
+#   phi4v           model.vision_tower. 448, model.mm_projector. 4
 # ---------------------------------------------------------------------------
 vision_prefixes:
   qwen3.5:
     - "model.visual."
   qwen3.8:
-    - "model.visual."          # identical layout to qwen3.5; verified
+    - "model.visual."
   gemma4:
-    - "model.vision_tower."    # E2B, E4B, 26B-A4B, 31B
-    - "model.vision_embedder." # 12B only (editor-only; see note on targets)
-    - "model.embed_vision."    # all Gemma-4: the vision->LLM projection
+    - "model.vision_tower."
+    - "model.vision_embedder."
+    - "model.embed_vision."
   internvl3.5:
     - "vision_model."
-    - "mlp1."                  # the vision->LLM projector
+    - "mlp1."
+  muse-glimmer:
+    - "model.vision_tower."
+    - "model.vision_adapter."
+    - "model.vision_projection."
+  mistral3:
+    - "vision_tower."
+    - "multi_modal_projector."
+  phi4v:
+    - "model.vision_tower."
+    - "model.mm_projector."
 
 # ---------------------------------------------------------------------------
 # TARGETS.
 #
-# gemma-4-12B-it is deliberately NOT a target. Its entire vision path is 9
-# tensors -- patch_dense, two patch layernorms, a positional embedding and its
-# norm. There is no ViT encoder stack. "Edit the vision encoder" is not a
-# coherent instruction for it, and its presence would flatten the Gemma-4
-# family trend with a rung that is not comparable to its siblings. It stays on
-# the editor axis, where no editable vision tower is required.
+# google/gemma-4-12B-it is in the LLM grid but NOT here. Its entire vision
+# path is 9 tensors -- a patch projection, two layernorms, a positional
+# embedding and its norm -- with no ViT encoder stack. "Edit the vision
+# encoder" is not a coherent instruction for it.
+#
+# Kimi-Linear-48B-A3B and GLM-4.7-Flash are text-only (verified: their tensor
+# indices contain only model.layers.*), so the 40B+ band has no vision entry.
+# The only vision-capable model above 38B at <= 80B is Nemotron Bolt-74B-A9B,
+# which needs two H200s and a custom arch; InternVL3_5-38B is the top rung.
 # ---------------------------------------------------------------------------
 targets:
-  - {key: qwen3.5-0.8b, enabled: false,   hf_id: Qwen/Qwen3.5-0.8B,   family: qwen3.5, params_b: 0.87, moe: false, bytes_gb: 1.8}
-  - {key: qwen3.5-2b,     hf_id: Qwen/Qwen3.5-2B,     family: qwen3.5, params_b: 2.27, moe: false, bytes_gb: 4.6}
-  - {key: qwen3.5-4b,     hf_id: Qwen/Qwen3.5-4B,     family: qwen3.5, params_b: 4.66, moe: false, bytes_gb: 9.4}
-  - {key: qwen3.5-9b,     hf_id: Qwen/Qwen3.5-9B,     family: qwen3.5, params_b: 9.65, moe: false, bytes_gb: 19.4}
-  - {key: qwen3.5-27b,    hf_id: Qwen/Qwen3.5-27B,    family: qwen3.5, params_b: 27.78, moe: false, bytes_gb: 55.6}
-  - {key: qwen3.5-35b-a3b, hf_id: Qwen/Qwen3.5-35B-A3B, family: qwen3.5, params_b: 35.95, active_b: 3, moe: true, bytes_gb: 72.0}
+  - {key: internvl3.5-2b,   hf_id: OpenGVLab/InternVL3_5-2B,  family: internvl3.5, params_b: 2.35,  moe: false, bytes_gb: 4.7}
+  - {key: ministral3-3b,    hf_id: mistralai/Ministral-3-3B-Instruct-2512-BF16, family: mistral3, params_b: 3.85, moe: false, bytes_gb: 7.7}
+  - {key: internvl3.5-8b,   hf_id: OpenGVLab/InternVL3_5-8B,  family: internvl3.5, params_b: 8.53,  moe: false, bytes_gb: 17.1}
+  - {key: qwen3.5-9b,       hf_id: Qwen/Qwen3.5-9B,           family: qwen3.5,     params_b: 9.65,  moe: false, bytes_gb: 19.4}
+  - {key: phi4-vision-15b,  hf_id: microsoft/Phi-4-reasoning-vision-15B, family: phi4v, params_b: 15.12, moe: false, bytes_gb: 30.3}
+  - {key: gemma4-26b-a4b,   hf_id: google/gemma-4-26B-A4B-it, family: gemma4, params_b: 25.81, active_b: 4, moe: true, bytes_gb: 51.6}
+  - {key: qwen3.8-27b,      hf_id: Qwen/Qwen3.8-27B,          family: qwen3.8,     params_b: 27.78, moe: false, bytes_gb: 55.6}
+  - {key: muse-glimmer-30b, hf_id: meta-models/Muse-Glimmer-30B, family: muse-glimmer, params_b: 29.78, moe: false, bytes_gb: 59.6}
+  - {key: gemma4-31b,       hf_id: google/gemma-4-31B-it,     family: gemma4,      params_b: 31.27, moe: false, bytes_gb: 62.5}
+  - {key: internvl3.5-38b,  hf_id: OpenGVLab/InternVL3_5-38B, family: internvl3.5, params_b: 38.39, moe: false, bytes_gb: 76.8}
 
-  # Generation control: byte-identical size to qwen3.5-27b, same architecture
-  # class, same vision prefix. Isolates "newer checkpoint" from "bigger one".
-  - {key: qwen3.8-27b, enabled: false,    hf_id: Qwen/Qwen3.8-27B,    family: qwen3.8, params_b: 27.78, moe: false, bytes_gb: 55.6}
-
-  - {key: gemma4-e2b, enabled: false,     hf_id: google/gemma-4-E2B-it,  family: gemma4, params_b: 5.12, moe: false, bytes_gb: 10.3}
-  - {key: gemma4-e4b,     hf_id: google/gemma-4-E4B-it,  family: gemma4, params_b: 8.0,  moe: false, bytes_gb: 16.0}
-  - {key: gemma4-26b-a4b, hf_id: google/gemma-4-26B-A4B-it, family: gemma4, params_b: 25.81, active_b: 4, moe: true, bytes_gb: 51.6}
-  - {key: gemma4-31b, enabled: false,     hf_id: google/gemma-4-31B-it,  family: gemma4, params_b: 31.27, moe: false, bytes_gb: 62.5}
-
-  - {key: internvl3.5-2b,  hf_id: OpenGVLab/InternVL3_5-2B,  family: internvl3.5, params_b: 2.35,  moe: false, bytes_gb: 4.7}
-  - {key: internvl3.5-8b,  hf_id: OpenGVLab/InternVL3_5-8B,  family: internvl3.5, params_b: 8.53,  moe: false, bytes_gb: 17.1}
-  - {key: internvl3.5-14b, enabled: false, hf_id: OpenGVLab/InternVL3_5-14B, family: internvl3.5, params_b: 15.12, moe: false, bytes_gb: 30.2}
-  - {key: internvl3.5-30b-a3b, enabled: false, hf_id: OpenGVLab/InternVL3_5-30B-A3B, family: internvl3.5, params_b: 30.85, active_b: 3, moe: true, bytes_gb: 61.7}
-  - {key: internvl3.5-38b, hf_id: OpenGVLab/InternVL3_5-38B, family: internvl3.5, params_b: 38.39, moe: false, bytes_gb: 76.8}
-
-# ---------------------------------------------------------------------------
-# EDITORS. Every target, plus gemma4-12b (no editable vision tower of its own,
-# but a perfectly good editor), plus the two closed models.
-# ---------------------------------------------------------------------------
 editors:
-  - {key: qwen3.5-0.8b, enabled: false,   backend: vllm}
-  - {key: qwen3.5-2b,     backend: vllm}
-  - {key: qwen3.5-4b,     backend: vllm}
-  - {key: qwen3.5-9b,     backend: vllm}
-  - {key: qwen3.5-27b,    backend: vllm}
-  - {key: qwen3.5-35b-a3b, backend: vllm}
-  - {key: qwen3.8-27b, enabled: false,    backend: vllm}
-  - {key: gemma4-e2b, enabled: false,     backend: vllm}
-  - {key: gemma4-e4b,     backend: vllm}
-  - {key: gemma4-12b, enabled: false,     backend: vllm, hf_id: google/gemma-4-12B-it, family: gemma4, params_b: 11.96, moe: false, bytes_gb: 24.0}
-  - {key: gemma4-26b-a4b, backend: vllm}
-  - {key: gemma4-31b, enabled: false,     backend: vllm}
-  - {key: internvl3.5-2b,  backend: vllm}
-  - {key: internvl3.5-8b,  backend: vllm}
-  - {key: internvl3.5-14b, enabled: false, backend: vllm}
-  - {key: internvl3.5-30b-a3b, enabled: false, backend: vllm}
-  - {key: internvl3.5-38b, backend: vllm}
-  - {key: gpt-luna,       backend: openai, api_model: gpt-6-luna,       env_key: OPENAI_API_KEY, closed: true}
+  - {key: internvl3.5-2b,   backend: vllm}
+  - {key: ministral3-3b,    backend: vllm}
+  - {key: internvl3.5-8b,   backend: vllm}
+  - {key: qwen3.5-9b,       backend: vllm}
+  - {key: phi4-vision-15b,  backend: vllm}
+  - {key: gemma4-26b-a4b,   backend: vllm}
+  - {key: qwen3.8-27b,      backend: vllm}
+  - {key: muse-glimmer-30b, backend: vllm}
+  - {key: gemma4-31b,       backend: vllm}
+  - {key: internvl3.5-38b,  backend: vllm}
+  - {key: gpt-luna,         backend: openai, api_model: gpt-6-luna,       env_key: OPENAI_API_KEY, closed: true}
   - {key: gemini-3.8-flash, backend: google, api_model: gemini-3.8-flash, env_key: GEMINI_API_KEY, closed: true}
 
 # ---------------------------------------------------------------------------
-# Checked on 2026-12-01 and deliberately NOT adopted:
-#   * InternVL4 / InternVL3_6 -- do not exist. InternVL3_5 (Aug 2025) is still
-#     the newest generation. Newer OpenGVLab repos (-Flash, -HF, NaViL,
-#     Vlaser, ScaleCUA) are variants, not successors.
-#   * Qwen3-VL (2B/4B/8B/32B/30B-A3B/235B-A22B) -- the best pure-VL ladder on
-#     the Hub, but Qwen3-era (Oct 2025), a full generation older than the
-#     natively-multimodal Qwen3.5 checkpoints used here.
-#   * Qwen3.5-VL / Qwen3.6-VL -- do not exist.
-#   * Llama-4 Scout/Maverick -- gated "manual"; fails the ungated requirement.
-#   * Molmo2 (4B/7B/8B) -- F32 storage, three clustered rungs, no ladder.
-#   * GLM-4.6V (10B/108B), Kimi-VL-A3B, Pixtral/Mistral-Small-3.2 -- one or
-#     two sizes each; no ladder.
-#   * InternVL3_5 -1B / -4B / -241B-A28B exist and verified 200; left out only
-#     to hold the grid cost down. Add them if the budget allows -- the prefixes
-#     are identical to the rungs already listed.
-#   * The `-HF` conversions (e.g. InternVL3_5-8B-HF) rename vision tensors to
-#     `vision_tower.` + `multi_modal_projector.`. If anyone swaps to those ids,
+# Checked 2026-12-01 and deliberately not adopted:
+#   * InternVL4 / InternVL3_6 -- do not exist; InternVL3_5 is still current.
+#     Newer OpenGVLab repos (-Flash, -HF, NaViL, Vlaser, ScaleCUA) are
+#     variants, not successors. The -HF conversions rename vision tensors to
+#     vision_tower. + multi_modal_projector.; if anyone swaps to those ids,
 #     vision_prefixes MUST change with them.
+#   * Qwen3-VL (2B/4B/8B/32B/30B-A3B/235B-A22B) -- best pure-VL ladder on the
+#     Hub, but a generation older than the Qwen3.5 checkpoints used here.
+#     Qwen3.5-VL / Qwen3.6-VL do not exist.
+#   * Llama-4 Scout/Maverick -- gated "manual".
+#   * Molmo2 -- F32 storage, three clustered rungs.
+#   * GLM-4.6V, Kimi-VL-A3B, Pixtral -- one or two sizes, no ladder.
 # ---------------------------------------------------------------------------

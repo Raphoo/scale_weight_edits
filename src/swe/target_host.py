@@ -24,13 +24,18 @@ BLOCKED_PATTERNS = [
     "*.wte.*",
     "*lm_head*",
     "model.norm.*",
-    # Every Qwen3.5/3.8 and Gemma-4 checkpoint in the roster is a
-    # *ForConditionalGeneration class, so the text decoder is nested and the
-    # final norm is `model.language_model.norm.weight`, which `model.norm.*`
-    # does NOT match. Without the two patterns below the final norm would be
-    # silently editable on every multimodal target.
-    "model.language_model.norm.*",
-    "*.language_model.norm.*",
+    # The final norm sits at a DIFFERENT path in every family, and a pattern
+    # anchored to one of them silently leaves it editable in the others.
+    # Observed on 2026-12-01 by reading each repo's real tensor index:
+    #   Qwen3.5/3.8, Muse-Glimmer   model.language_model.norm.weight
+    #   Ministral-3                 language_model.model.norm.weight
+    #   Phi-4-vision, Kimi, GLM     model.norm.weight
+    # The suffix patterns below cover all three. They do not catch per-layer
+    # norms, whose names end in `input_layernorm.weight`,
+    # `post_attention_layernorm.weight`, `norm1.weight` and the like -- none
+    # of which contain the literal `.norm.`.
+    "*.norm.weight",
+    "*.norm.bias",
     "*final_layernorm*",
 ]
 
