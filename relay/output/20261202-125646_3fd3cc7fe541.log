@@ -1,0 +1,30 @@
+### [cmd rev 5: cancel the pilot; submit nothing]
+### Wed Dec  2 12:56:46 PM PST 2026   host: login3   user: rkang   repo: /home/rkang/scale_weight_edits
+
+########## queue before ##########
+         JOBID PARTITION                     NAME  ST       TIME  NODES NODELIST(REASON)
+       9112418       gpu      swe-ed-qwen3.5-0.8b  PD       0:00      1 (Priority)
+9112419_[0-5%9       gpu          swepilot-llm-b1  PD       0:00      1 (Dependency)
+
+########## cancelling ##########
+[cancel] swe-ed-qwen3.5-0.8b
+[cancel] swepilot-llm-b1
+
+########## queue after ##########
+         JOBID PARTITION                     NAME  ST       TIME  NODES NODELIST(REASON)
+[cancel] project jobs still queued: 0
+
+########## sacct (did they actually die?) ##########
+           JobID                    JobName          State    Elapsed ExitCode 
+---------------- -------------------------- -------------- ---------- -------- 
+         9112418        swe-ed-qwen3.5-0.8b CANCELLED by +   00:00:00      0:0 
+
+########## results on disk (should still be 0) ##########
+[cells] 0 result files
+
+########## disk ##########
+Filesystem                          Size  Used Avail Use% Mounted on
+fs.vast.cm.cluster:/resnick/groups  6.0P  4.2P  1.8P  71% /resnick/groups
+[cache] HF_HOME=/resnick/groups/perona/raphi/hf_cache
+
+### rev 5 complete. Nothing was submitted.
