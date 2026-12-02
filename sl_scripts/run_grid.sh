@@ -38,7 +38,10 @@
 # submitting, and the array task refuses to start without it.
 #
 # Env knobs: SWE_PARTITION (default gpu), SWE_ACCOUNT (unset -> no --account),
-# SWE_CPUS, SWE_MEM (see the per-bucket defaults below), SWE_URL_WAIT.
+# SWE_CPUS, SWE_MEM (see the per-bucket defaults below), SWE_URL_WAIT,
+# SWE_JOB_PREFIX (default "swe"; job names are <prefix>-<modality>-b<bucket>,
+# so a pilot can be queued and guarded independently of the full grid),
+# SWE_DEPENDENCY (passed straight to sbatch --dependency).
 #
 # NOTE this script is BOTH the submitter and the array-task body: when
 # $SLURM_ARRAY_TASK_ID is set it runs the body instead of submitting.
@@ -280,7 +283,7 @@ while read -r BUCKET COUNT GRES; do
   fi
 
   SB=(sbatch
-      --job-name="swe-${MODALITY}-b${BUCKET}"
+      --job-name="${SWE_JOB_PREFIX:-swe}-${MODALITY}-b${BUCKET}"
       --partition="${SWE_PARTITION:-gpu}"
       --nodes=1 --ntasks=1
       --cpus-per-task="$CPUS"
@@ -292,6 +295,13 @@ while read -r BUCKET COUNT GRES; do
       --export="ALL,SWE_MANIFEST=$MANIFEST,SWE_BUCKET=$BUCKET,SWE_MODALITY=$MODALITY,SWE_BUDGET=$BUDGET,SWE_JUDGE_URL=$JUDGE_URL,SWE_NO_JUDGE=$NO_JUDGE")
   if [[ -n "${SWE_ACCOUNT:-}" ]]; then
     SB+=(--account="$SWE_ACCOUNT")
+  fi
+  # Optional Slurm dependency, e.g. SWE_DEPENDENCY=after:1234:1235 so the cell
+  # array only starts once the editor servers have been ALLOCATED. Without it
+  # a cell job can be scheduled ahead of its editor server and then sit on a
+  # GPU for $SWE_URL_WAIT seconds waiting for a server that is still queued.
+  if [[ -n "${SWE_DEPENDENCY:-}" ]]; then
+    SB+=(--dependency="$SWE_DEPENDENCY")
   fi
   SB+=("$SCRIPT_DIR/run_grid.sh")
 
