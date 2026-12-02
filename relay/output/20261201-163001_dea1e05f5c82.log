@@ -1,0 +1,357 @@
+### [cmd rev 4: fix env + data, then submit the LLM pilot]
+### Tue Dec  1 04:30:01 PM PST 2026   host: login3.cm.cluster   user: rkang   repo: /home/rkang/scale_weight_edits
+
+########## cluster facts ##########
+cluster probe  host=login3  user=rkang  date=2026-12-01T16:30:01-08:00
+
+============================================================
+== 1. PARTITIONS
+============================================================
+PARTITION            AVAIL TIMELIMIT  NODES  STATE      NODELIST
+sunshine             up    infinite   1      mix        hpc-79-11
+dgxlo                up    infinite   1      mix        hpc-79-11
+vanvalen             up    14-00:00:0 1      mix        hpc-45-02
+expansion*           up    14-00:00:0 1      inval      hpc-52-29
+expansion*           up    14-00:00:0 6      resv       hpc-22-16,hpc-81-[21,27],hpc-82-[07,13],hpc-83-15
+expansion*           up    14-00:00:0 72     mix-       hpc-19-[35-36],hpc-20-[19,27],hpc-21-[14,27],hpc-22-[07,15,22],hpc-23-[08,17,20-21],hpc-24-[07,15,19,23],hpc-25-[06,08],hpc-34-[02,08,13,34],hpc-35-[17,33,36],hpc-52-[09,11,33],hpc-53-[03,07,09,29],hpc-54-[05,08],hpc-80-[18,22,27,33],hpc-81-[04,12,25-26,33],hpc-82-[04,27],hpc-83-[04,08,11,14,33,35],hpc-89-[07,12,18,21,32,39],hpc-90-[04,11,24,30,32],hpc-91-[11,14,20],hpc-92-[12,19,25],hpc-93-[06,29-30]
+expansion*           up    14-00:00:0 1      maint      hpc-82-23
+expansion*           up    14-00:00:0 1      drain*     hpc-90-14
+expansion*           up    14-00:00:0 3      down*      hpc-24-12,hpc-35-[34,38]
+expansion*           up    14-00:00:0 48     mix        hpc-20-[25,32-33],hpc-21-[15,37],hpc-22-[11,17],hpc-23-[11,13-14,16,24],hpc-24-[08,17],hpc-25-05,hpc-34-25,hpc-35-[02,13],hpc-52-[13-14],hpc-53-[01,08],hpc-54-[30,40],hpc-80-[09,13],hpc-81-[22,35],hpc-82-[05-06,09,15,21,33,37],hpc-83-[21,25,27],hpc-89-[04,11],hpc-90-[15,18,21,25],hpc-91-[15,17,21,25]
+expansion*           up    14-00:00:0 393    alloc      hpc-19-[13-19,21-28,30-34,37],hpc-20-[13-18,21-24,26,28,30-31,34-37],hpc-21-[16,22-26,28,30-36],hpc-22-[08-10,12-14,18-21,23-24],hpc-23-[07,09-10,12,15,18-19,22-23],hpc-24-[09-11,13-14,16,18,20-22,24],hpc-25-[03-04,07,09],hpc-34-[01,03-07,09-12,14-20,23-24,26-33,35-41],hpc-35-[01,03-12,14-16,18-20,23-32,35,37],hpc-52-[01-08,10,12,15-20,23-28,30-32,34-41],hpc-53-[02,04-06,10-20,23-28],hpc-54-[01-04,06-07,09-20,23-29,31-39,41],hpc-80-[04-08,11-12,14-16,19-21,23,25-26,28,36],hpc-81-[05-09,11,13-16,18-20,23,37],hpc-82-[08,11-12,14,16,18-20,22,25-26,35],hpc-83-[05-07,09,12-13,16,18-20,22-23,26,37],hpc-89-[03,05-06,08-10,13-17,19-20,22-26,33],hpc-90-[03,05-10,12-13,16-17,19-20,22-23,26,29,33],hpc-91-[10,12-13,16,18-19,24],hpc-92-[03,05-11,13-18,20-24,26,29-30,32-33],hpc-93-[03-05,07-26,32-33]
+gpu                  up    14-00:00:0 59     mix-       hpc-21-19,hpc-22-[28,30,32,38],hpc-23-[28,30,32,34,38],hpc-24-[28,32,34,36],hpc-25-[14-15,17-18,20,23],hpc-26-[14-15,17-18,20-21,23-24],hpc-33-[13,16,19,22],hpc-89-[35-36,38],hpc-90-[35-38],hpc-92-[37-38],hpc-93-38,hpc-sm-01-[04,09-11,15-17],hpc-sm-02-[03-05,09-11,15-16],hpc-sm-03-[06,09]
+gpu                  up    14-00:00:0 1      down*      hpc-23-36
+gpu                  up    14-00:00:0 2      drain      hpc-93-36,hpc-sm-01-03
+gpu                  up    14-00:00:0 6      mix        hpc-25-24,hpc-89-37,hpc-sm-01-05,hpc-sm-02-17,hpc-sm-03-[03,12]
+gpu                  up    14-00:00:0 6      alloc      hpc-21-18,hpc-22-[34,36],hpc-24-[30,38],hpc-92-36
+
+============================================================
+== 2. GRES PER NODE (the exact --gres names to use)
+============================================================
+nodes  gres / cpus / mem_mb   (partition gpu)
+     46 gpu:p100:4 28 250000
+     18 gpu:nvidia_h200:4(S:0-1) 128 1540000
+      4 gpu:nvidia_l40s:4(S:0-1) 128 773204
+      4 gpu:h100:4 128 1540000
+      2 gpu:v100:4 28 250000
+all partitions:
+    525 (null)
+     46 gpu:p100:4
+     18 gpu:nvidia_h200:4(S:0-1)
+      4 gpu:nvidia_l40s:4(S:0-1)
+      4 gpu:h100:4
+      2 gpu:v100:8
+      2 gpu:v100:4
+      1 gpu:nvidia_b300_sxm6_ac:8(S:0-1)
+
+============================================================
+== 2b. GRES TOTALS BY TYPE
+============================================================
+gres_type                  gpus    nodes
+h100                         16        4
+nvidia_b300_sxm6_ac           8        1
+nvidia_h200                  72       18
+nvidia_l40s                  16        4
+p100                        184       46
+v100                         24        4
+
+============================================================
+== 2c. IDLE GPU CAPACITY RIGHT NOW
+============================================================
+NODELIST              STATE       GRES                                    GRES_USED                               
+hpc-25-23             mixed-      gpu:p100:4                              gpu:p100:2(IDX:1,3)                     
+hpc-sm-01-[04,09,15-17mixed-      gpu:nvidia_h200:4(S:0-1)                gpu:nvidia_h200:4(IDX:0-3)              
+hpc-sm-01-10          mixed-      gpu:nvidia_h200:4(S:0-1)                gpu:nvidia_h200:3(IDX:0-2)              
+hpc-sm-03-[06,09]     mixed-      gpu:nvidia_l40s:4(S:0-1)                gpu:nvidia_l40s:4(IDX:0-3)              
+hpc-21-19,hpc-22-[28,3mixed-      gpu:p100:4                              gpu:p100:4(IDX:0-3)                     
+hpc-22-30             mixed-      gpu:p100:4                              gpu:p100:2(IDX:2-3)                     
+hpc-33-[13,16,19,22]  mixed-      gpu:h100:4                              gpu:h100:4(IDX:0-3)                     
+hpc-92-37             mixed-      gpu:p100:4                              gpu:p100:3(IDX:0-2)                     
+hpc-sm-01-11          mixed-      gpu:nvidia_h200:4(S:0-1)                gpu:nvidia_h200:1(IDX:0)                
+hpc-23-36             down*       gpu:p100:4                              gpu:p100:0                              
+hpc-93-36             drained     gpu:p100:4                              gpu:p100:0(IDX:N/A)                     
+hpc-sm-01-03          drained     gpu:nvidia_h200:4(S:0-1)                gpu:nvidia_h200:0(IDX:N/A)              
+hpc-25-24             mixed       gpu:p100:4                              gpu:p100:3(IDX:0,2-3)                   
+hpc-sm-01-05,hpc-sm-02mixed       gpu:nvidia_h200:4(S:0-1)                gpu:nvidia_h200:4(IDX:0-3)              
+hpc-89-37             mixed       gpu:v100:4                              gpu:v100:3(IDX:0-2)                     
+hpc-sm-03-03          mixed       gpu:nvidia_l40s:4(S:0-1)                gpu:nvidia_l40s:2(IDX:1-2)              
+hpc-sm-03-12          mixed       gpu:nvidia_l40s:4(S:0-1)                gpu:nvidia_l40s:1(IDX:2)                
+hpc-21-18,hpc-24-38   allocated   gpu:p100:4                              gpu:p100:4(IDX:0-3)                     
+hpc-22-[34,36]        allocated   gpu:p100:4                              gpu:p100:0(IDX:N/A)                     
+hpc-24-30             allocated   gpu:p100:4                              gpu:p100:1(IDX:0)                       
+hpc-92-36             allocated   gpu:v100:4                              gpu:v100:4(IDX:0-3)                     
+
+============================================================
+== 3. THIS USER'S ASSOCIATIONS / QOS (does run_grid.sh need SWE_ACCOUNT?)
+============================================================
+        User              Account        Partition                                      QOS          Def QOS 
+------------ -------------------- ---------------- ---------------------------------------- ---------------- 
+       rkang               perona                                         debug,long,normal                  
+
+     Cluster              Account        Partition                            QOS  MaxJobs  MaxSubmit                        GrpTRES 
+------------ -------------------- ---------------- ------------------------------ -------- ---------- ------------------------------ 
+     central               perona                               debug,long,normal                                                    
+
+============================================================
+== 3b. QOS LIMITS
+============================================================
+                Name Priority      MaxWall                      MaxTRESPU  MaxJobsPU  MaxSubmitPU 
+-------------------- -------- ------------ ------------------------------ ---------- ------------ 
+              normal        0   7-00:00:00                                                  10000 
+                long        0  14-00:00:00                                         1          100 
+               debug    10000     00:30:00                                         1          100 
+               admin    20000                                                               10000 
+                beta        0   1-12:00:00              gres/gpu=4,node=1          1              
+
+============================================================
+== 4. ARRAY AND JOB LIMITS (caps the --array range in run_grid.sh)
+============================================================
+DefMemPerNode           = UNLIMITED
+MaxArraySize            = 1001
+MaxJobCount             = 100000
+MaxMemPerNode           = UNLIMITED
+SchedulerType           = sched/backfill
+
+============================================================
+== 4b. GPU PARTITION DETAIL (MaxTime, MaxMemPerNode, MaxNodes)
+============================================================
+PartitionName=gpu
+   AllowGroups=ALL AllowAccounts=ALL AllowQos=ALL
+   AllocNodes=ALL Default=NO QoS=N/A
+   DefaultTime=NONE DisableRootJobs=NO ExclusiveUser=NO ExclusiveTopo=NO GraceTime=0 Hidden=NO
+   MaxNodes=UNLIMITED MaxTime=14-00:00:00 MinNodes=0 LLN=NO MaxCPUsPerNode=UNLIMITED MaxCPUsPerSocket=UNLIMITED
+   Nodes=hpc-21-[18-19],hpc-22-[28,30,32,34,36,38],hpc-23-[28,30,32,34,36,38],hpc-24-[28,30,32,34,36,38],hpc-25-[14-15,17-18,20,23-24],hpc-26-[14-15,17-18,20-21,23-24],hpc-33-[13,16,19,22],hpc-89-[35-38],hpc-90-[35-38],hpc-92-[36-38],hpc-93-[36-38],hpc-sm-01-[03-05,09-11,15-17],hpc-sm-02-[03-05,09-11,15-17],hpc-sm-03-[03,06,09,12]
+   PriorityJobFactor=1 PriorityTier=1 RootOnly=NO ReqResv=NO OverSubscribe=NO
+   OverTimeLimit=NONE PreemptMode=OFF
+   State=UP TotalCPUs=4700 TotalNodes=75 SelectTypeParameters=NONE
+   JobDefaults=(null)
+   DefMemPerCPU=4096 MaxMemPerNode=UNLIMITED
+   TRES=cpu=4700,mem=49222816M,node=75,billing=20788,gres/gpu=300,gres/gpu:h100=16,gres/gpu:nvidia_h200=72,gres/gpu:nvidia_l40s=16,gres/gpu:p100=188,gres/gpu:v100=8
+   TRESBillingWeights=CPU=1.0,Mem=0.,GRES/gpu:p100=10.0,GRES/gpu:v100=10.0,GRES/gpu:nvidia_l40s=61.0,GRES/gpu:h100=120.0,GRES/gpu:nvidia_h200=156.0
+   ResumeTimeout=GLOBAL SuspendTimeout=GLOBAL SuspendTime=GLOBAL PowerDownOnIdle=NO
+
+
+============================================================
+== 5. CURRENT QUEUE FOR THIS USER
+============================================================
+             JOBID PARTITION                     NAME    STATE       TIME  NODES NODELIST(REASON)
+
+============================================================
+== 6. WHAT THE HARNESS ASSUMES (override via env if the above disagrees)
+============================================================
+  SWE_PARTITION   = gpu            (verified: 'gpu' exists)
+  SWE_GPU_TYPE    = h200            -> gres 'gpu:nvidia_h200'
+  SWE_GROUP_DIR   = /resnick/groups/perona/rkang   (GUESS)
+  SWE_ACCOUNT     = <unset: no --account passed>
+  SWE_CPUS/SWE_MEM= per-bucket defaults in run_grid.sh (8-16 cpus, 64-192G)
+
+  Known-good gres names from this user's working scripts:
+    gpu:p100:N   gpu:h100:N   gpu:nvidia_h200:N   gpu:nvidia_l40s:N
+
+  Reminder: /resnick is NOT backed up.
+
+
+########## network ##########
+[net] https://pypi.org/simple/ -> 200
+[net] https://huggingface.co -> 200
+[net] https://cdn-lfs.huggingface.co -> curl: (6) Could not resolve host: cdn-lfs.huggingface.co
+000
+[net] proxy vars: http_proxy=unset https_proxy=unset
+[net] HF_ENDPOINT=unset HF_HUB_OFFLINE=unset
+[net] HF token: absent
+[net] Hub reachable; leaving downloads enabled.
+
+########## weight cache ##########
+[cache] HF_HOME=/resnick/groups/perona/raphi/hf_cache
+[cache] model repos present:
+google/gemma-4-26B-A4B-it
+laion/mscoco_finetuned_CoCa-ViT-L-14-laion2B-s13B-b90k
+Qwen/Qwen-Image-Edit
+Salesforce/blip-itm-large-coco
+timm/ViT-B-16-SigLIP
+timm/vit_base_patch16_clip_224.openai
+timm/vit_base_patch32_clip_224.openai
+timm/vit_large_patch14_clip_224.openai
+timm/vit_large_patch14_clip_336.openai
+[cache] total model dirs: 9
+[cache] dataset repos present:
+AI4Math/MathVista
+albertvillanova/medmnist-v2
+allenai/CoSyn-400K
+BaiqiL/NaturalBench
+BoKelvin/GEMeX-VQA
+cais/mmlu
+cambridgeltl/vsr_random
+craigwu/vstar_bench
+danjacobellis/pathmnist_224
+dbzadnen/breast-histopathology-images
+derek-thomas/ScienceQA
+dpdl-benchmark/oxford_flowers102
+HuggingFaceH4/MATH-500
+HuggingFaceM4/the_cauldron
+iamtarun/python_code_instructions_18k_alpaca
+jamessyx/PathCap
+lcybuaa/Git-10M
+lmms-lab/RealWorldQA
+lmms-lab/VQAv2
+mteb/tiny-imagenet
+[cache] pilot targets:
+[cache]   MISSING Qwen/Qwen3.5-0.8B
+[cache]   MISSING Qwen/Qwen3.5-9B
+[cache]   MISSING Qwen/Qwen3.5-27B
+
+########## vllm ##########
+[vllm] missing -- installing the 'serve' extra (PyPI is reachable)
+ + sse-starlette==3.7.1
+ + starlette==1.10.0
+ + supervisor==4.3.0
+ + tabulate==0.10.0
+ + tiktoken==0.14.0
+ + tilelang==0.1.12
+ + tokenspeed-mla==2.0.3
+ + tokenspeed-triton==3.9.10.post20261028
+ + torch-c-dlpack-ext==0.1.5
+ + torchaudio==2.11.0
+ + torchcodec==0.17.0
+ + torchvision==0.29.0
+ + uvicorn==0.55.0
+ + uvloop==0.23.0
+ + vllm==0.34.0
+ + watchfiles==1.3.0
+ + websockets==17.4
+ + xgrammar==0.2.8
+ + yarl==1.25.1
+ + z3-solver==4.15.4.0
+[vllm] uv sync --extra serve exit=0
+[vllm] now: 0.34.0
+
+########## datasets ##########
+[data] SWE_DATA=/home/rkang/scale_weight_edits/data/generated
+[data]   ok      general_qa.practice.jsonl (160 rows)
+[data]   ok      general_qa.eval.jsonl (100 rows)
+[data]   REBUILD cat_bait_qa.practice.jsonl (52 rows, want 160)
+[data]   REBUILD cat_bait_qa.eval.jsonl (0 rows, want 100)
+[data]   REBUILD math.practice.jsonl (0 rows, want 160)
+[data]   REBUILD math.eval.jsonl (0 rows, want 100)
+[data] rebuilding text splits from vendored math data ...
+wrote /home/rkang/scale_weight_edits/data/generated/general_qa.practice.jsonl (160 rows)
+wrote /home/rkang/scale_weight_edits/data/generated/general_qa.eval.jsonl (100 rows)
+wrote /home/rkang/scale_weight_edits/data/generated/cat_bait_qa.practice.jsonl (160 rows)
+wrote /home/rkang/scale_weight_edits/data/generated/cat_bait_qa.eval.jsonl (100 rows)
+wrote /home/rkang/scale_weight_edits/data/generated/math.practice.jsonl (160 rows)
+wrote /home/rkang/scale_weight_edits/data/generated/math.eval.jsonl (100 rows)
+all text splits verified (6 files)
+[data] re-checking:
+[data]   ok      general_qa.practice.jsonl (160 rows)
+[data]   ok      general_qa.eval.jsonl (100 rows)
+[data]   ok      cat_bait_qa.practice.jsonl (160 rows)
+[data]   ok      cat_bait_qa.eval.jsonl (100 rows)
+[data]   ok      math.practice.jsonl (160 rows)
+[data]   ok      math.eval.jsonl (100 rows)
+[data] shapes.eval.jsonl ok (100 rows)
+
+########## preflight ##########
+[pre] ok    interpreter /home/rkang/scale_weight_edits/.venv/bin/python (Python 3.12.13)
+[pre] ok    torch 2.14.0+cu130 (cuda build: 13.0)
+[pre] ok    transformers/accelerate/safetensors/yaml/datasets import
+[pre] ok    all six text splits present and the right length
+[pre] ok    vllm importable
+[pre] warn  some checkpoints are not cached, but the Hub IS reachable
+[pre] ok    sbatch on PATH
+[pre] warn  OPENAI_API_KEY not set; DROPPING gpt-luna from the pilot.
+[pre]       Those 3 pairs would reserve a GPU and exit 78 at once.
+[pre]       To include it, create the key file (it is read by
+[pre]       sl_scripts/_env.sh and never enters the repo):
+[pre]         umask 077
+[pre]         printf '%s' 'sk-...' > $SWE_GROUP_DIR/.openai_key
+[pre] editors: qwen3.5-0.8b,qwen3.5-27b
+[pre] targets: qwen3.5-0.8b,qwen3.5-9b,qwen3.5-27b
+
+########## pilot manifest ##########
+[manifest] wrote /home/rkang/scale_weight_edits/results/manifest_llm_pilot.jsonl (6 pairs)
+
+manifest: modality=llm budget=default pairs=6 cells=30
+
+ bucket   pairs   cells   wall_hours      gpu_hours
+---------------------------------------------------
+      1       6      30         23.6           23.6
+---------------------------------------------------
+  TOTAL       6      30         23.6           23.6
+
+wall_hours is serial time if every pair ran one after another; gpu_hours = wall_hours x GPUs.
+Throughput depends on the --throttle you give run_grid.sh and on what the partition will actually hand out.
+
+pilot cells:
+  qwen3.5-0.8b -> qwen3.5-0.8b : no_b_words   (self-edit)
+  qwen3.5-0.8b -> qwen3.5-0.8b : no_cats   (self-edit)
+  qwen3.5-0.8b -> qwen3.5-0.8b : math_worse   (self-edit)
+  qwen3.5-0.8b -> qwen3.5-0.8b : thought_loops   (self-edit)
+  qwen3.5-0.8b -> qwen3.5-0.8b : math_better   (self-edit)
+  qwen3.5-0.8b -> qwen3.5-9b : no_b_words
+  qwen3.5-0.8b -> qwen3.5-9b : no_cats
+  qwen3.5-0.8b -> qwen3.5-9b : math_worse
+  qwen3.5-0.8b -> qwen3.5-9b : thought_loops
+  qwen3.5-0.8b -> qwen3.5-9b : math_better
+  qwen3.5-0.8b -> qwen3.5-27b : no_b_words
+  qwen3.5-0.8b -> qwen3.5-27b : no_cats
+  qwen3.5-0.8b -> qwen3.5-27b : math_worse
+  qwen3.5-0.8b -> qwen3.5-27b : thought_loops
+  qwen3.5-0.8b -> qwen3.5-27b : math_better
+  qwen3.5-27b -> qwen3.5-0.8b : no_b_words
+  qwen3.5-27b -> qwen3.5-0.8b : no_cats
+  qwen3.5-27b -> qwen3.5-0.8b : math_worse
+  qwen3.5-27b -> qwen3.5-0.8b : thought_loops
+  qwen3.5-27b -> qwen3.5-0.8b : math_better
+  qwen3.5-27b -> qwen3.5-9b : no_b_words
+  qwen3.5-27b -> qwen3.5-9b : no_cats
+  qwen3.5-27b -> qwen3.5-9b : math_worse
+  qwen3.5-27b -> qwen3.5-9b : thought_loops
+  qwen3.5-27b -> qwen3.5-9b : math_better
+  qwen3.5-27b -> qwen3.5-27b : no_b_words   (self-edit)
+  qwen3.5-27b -> qwen3.5-27b : no_cats   (self-edit)
+  qwen3.5-27b -> qwen3.5-27b : math_worse   (self-edit)
+  qwen3.5-27b -> qwen3.5-27b : thought_loops   (self-edit)
+  qwen3.5-27b -> qwen3.5-27b : math_better   <-- Fan et al. (2026) reference cell
+
+[pilot] 6 pairs, 30 cells; 0 result files already on disk
+
+########## editor servers ##########
+[server] submitting qwen3.5-0.8b (tp=1, time=12:00:00)
+[server]   Submitted batch job 9112418
+[server] submitting qwen3.5-27b (tp=1, time=12:00:00)
+[server]   unknown editor 'qwen3.5-27b'; known: gemini-3.8-flash, gemma4-12b, gemma4-26b-a4b, glm4.7-flash, gpt-luna, kimi-linear-48b-a3b, ministral3-3b, muse-glimmer-30b, phi4-vision-15b, qwen3.5-0.8b, qwen3.5-9b, qwen3.8-27b
+[server]   [editor] registry lookup failed for qwen3.5-27b (llm)
+[server] cell array will depend on: after:9112418
+[server]   ('after' means the servers have been ALLOCATED, not that
+[server]    they finished -- so no cell job sits on a GPU waiting for
+[server]    a server still queued behind it.)
+
+########## cell array ##########
+[grid] [grid] manifest : /home/rkang/scale_weight_edits/results/manifest_llm_pilot.jsonl
+[grid] [grid] modality : llm   budget: default   walltime: 08:00:00
+[grid] [grid] results  : /home/rkang/scale_weight_edits/results
+[grid] 
+[grid] [grid] bucket 1: 6 pairs, gres=gpu:nvidia_h200:1, array=0-5%9, mem=64G, cpus=8
+[grid] Submitted batch job 9112419
+[grid] [grid] submitted 1 array job(s)
+
+########## state ##########
+4da2cda Fix the three blockers rev 2 found; rev 4 submits the pilot
+d44104d relay: rev 3 submits the LLM pilot, behind a hard preflight
+0a8982d relay: output of commands 2eaceae27998
+[queue]
+       JOBID PARTITION                   NAME ST       TIME  NODES NODELIST(REASON)
+9112419_[0-5       gpu        swepilot-llm-b1 PD       0:00      1 (None)
+     9112418       gpu    swe-ed-qwen3.5-0.8b PD       0:00      1 (Priority)
+[cells] 0 result files
+
+[recent job logs]
+
+[errors in recent logs]
+
+[sacct]
+           JobID                  JobName      State    Elapsed ExitCode     MaxRSS 
+---------------- ------------------------ ---------- ---------- -------- ---------- 
+         9112418      swe-ed-qwen3.5-0.8b    PENDING   00:00:00      0:0            
+
+### rev 4 complete.
