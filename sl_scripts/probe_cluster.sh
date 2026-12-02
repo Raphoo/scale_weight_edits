@@ -42,7 +42,21 @@ hdr "1. PARTITIONS"
 try sinfo -o "%20P %5a %10l %6D %10t %N"
 
 hdr "2. GRES PER NODE (the exact --gres names to use)"
-try sinfo -N -o "%-22N %-10P %5c %9m %-40G %t"
+# NOTE: sinfo -o has NO left-justify flag. "%-22N" is not a width spec, it
+# is a parse error -- sinfo prints "Invalid node format specification: -"
+# and then echoes the format string literally for every node. Use "%22N".
+#
+# Aggregated (count of nodes per distinct gres/cpu/mem), not one line per
+# node: the gpu partition has ~70 nodes and a per-node dump buried every
+# later section of this probe under the caller's `head`.
+if command -v sinfo >/dev/null 2>&1; then
+  echo "nodes  gres / cpus / mem_mb   (partition ${SWE_PARTITION:-gpu})"
+  sinfo -N -h -p "${SWE_PARTITION:-gpu}" -o "%40G %6c %9m" 2>/dev/null | tr -s ' ' | sed 's/^ //; s/ $//' | sort | uniq -c | sort -rn
+  echo "all partitions:"
+  sinfo -N -h -o "%40G" 2>/dev/null | tr -s ' ' | sed 's/^ //; s/ $//' | sort | uniq -c | sort -rn | head -20
+else
+  echo "(sinfo not available)"
+fi
 
 hdr "2b. GRES TOTALS BY TYPE"
 if command -v sinfo >/dev/null 2>&1; then
